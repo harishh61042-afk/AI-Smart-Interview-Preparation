@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ring, bar, chip %}
+{% block title %}ATS report{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Step 3 · ATS compatibility estimate</div>
+    <h1>{{ ev.job_title }}{% if ev.company %} <span class="text-soft fs-4">at {{ ev.company }}</span>{% endif %}</h1>
+    <p>{{ ev.resume_label or 'Resume' }} · analysed {{ ev.created_at|dt }} UTC</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <div class="btn-group">
+      <a class="btn btn-outline-dark" href="{{ url_for('resume.download_pdf', eval_id=ev.id) }}">Download PDF</a>
+      <a class="btn btn-outline-dark" href="{{ url_for('resume.download', eval_id=ev.id) }}" title="Plain-text version">.txt</a>
+    </div>
+    <a class="btn btn-outline-dark" href="{{ url_for('resume.suggestions', eval_id=ev.id) }}">Improvement tips</a>
+    {% if ev.skill_gap %}<a class="btn btn-dark" href="{{ url_for('skills.detail', analysis_id=ev.skill_gap.id) }}">Skill-gap analysis →</a>{% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card-dark text-center">
+      <div class="card-title-row"><h2 class="h6 mb-0">Overall estimate</h2><span class="chip dark" style="background:#3a3b42;margin:0">{{ label }}</span></div>
+      {{ ring(ev.overall_score, '/ 100', 190) }}
+      <p class="muted small mt-3 mb-0">This is a practice estimate calculated from your resume and the job description you pasted. It is <b class="text-white">not</b> the result of any company's real ATS.</p>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card-glass">
+      <div class="card-title-row"><h2>Score breakdown</h2><span class="pill-label">weighted total</span></div>
+      <div class="row g-4 align-items-center">
+        <div class="col-md-6">
+          {% for name, score, weight in cats %}
+            {{ bar(score, name, ' / 100 · ' ~ ((weight * 100)|round|int) ~ '% weight') }}
+          {% endfor %}
+          <div class="small text-soft">TF-IDF cosine similarity with the job description: <b>{{ '%.3f' % ev.cosine_similarity }}</b></div>
+        </div>
+        <div class="col-md-6">
+          <div class="mini-chart"><canvas aria-label="ATS category scores"
+            data-chart='{{ {"type": "bar", "labels": cats|map(attribute=0)|list, "values": cats|map(attribute=1)|list, "max": 100, "good": 75, "ok": 50}|tojson }}'></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-6">
+    <div class="card-glass">
+      <div class="card-title-row"><h2>Why this score?</h2></div>
+      <ul class="list-clean">
+        {% for line in ev.explanation %}<li>{{ line }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card-glass">
+      <div class="card-title-row"><h2>How to improve</h2></div>
+      {% if ev.missing_sections %}
+        <p class="mb-1"><b>Missing sections:</b></p>
+        <p>{% for s in ev.missing_sections %}{{ chip(s, 'miss') }}{% endfor %}</p>
+      {% endif %}
+      <p class="muted small">Add a missing keyword <b>only if you genuinely have that skill</b>. Otherwise treat it as something to learn: it appears in your skill-gap analysis and learning plan.</p>
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-yellow btn-sm" href="{{ url_for('resume.suggestions', eval_id=ev.id) }}">See all suggestions</a>
+        <a class="btn btn-outline-dark btn-sm" href="{{ url_for('interview.index') }}">Practise an interview for this role</a>
+        <a class="btn btn-outline-dark btn-sm" href="{{ url_for('resume.compare') }}">Compare versions</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-6">
+    <div class="card-glass">
+      <div class="card-title-row"><h2>Matching keywords</h2><span class="pill-label">{{ ev.matched_keywords|length }}</span></div>
+      {% for k in ev.matched_keywords %}{{ chip(k, 'match') }}{% else %}<p class="muted mb-0">No job-description keywords were found in your resume.</p>{% endfor %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card-glass">
+      <div class="card-title-row"><h2>Missing keywords</h2><span class="pill-label">{{ ev.missing_keywords|length }}</span></div>
+      {% for k in ev.missing_keywords %}{{ chip(k, 'miss') }}{% else %}<p class="muted mb-0">Great: no important keywords are missing.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

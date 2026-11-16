@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ring, chip, priority, empty %}
+{% block title %}Skill-gap analysis{% endblock %}
+{% block content %}
+{% if not analysis %}
+<div class="page-head"><div><div class="eyebrow">Step 5 · Skill gaps</div><h1>Skill-gap analysis</h1>
+  <p>Compare the skills on your resume with the skills a job asks for.</p></div></div>
+<div class="card-glass">{{ empty('🎯', 'No skill-gap analysis yet', 'A skill-gap analysis is created automatically when you evaluate a resume against a job description.', url_for('resume.upload'), 'Upload a resume') }}</div>
+{% else %}
+<div class="page-head">
+  <div><div class="eyebrow">Step 5 · Skill gaps</div><h1>{{ analysis.job_title }}</h1>
+    <p>Analysed {{ analysis.created_at|dt }} UTC. Skills are matched by normalised names, so “JS” equals “JavaScript” but “Java” never matches “JavaScript”.</p></div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-dark" href="{{ url_for('resume.ats_report', eval_id=analysis.evaluation_id) }}">ATS report</a>
+    <a class="btn btn-outline-dark" href="{{ url_for('interview.index') }}">Practise interview</a>
+    <a class="btn btn-dark" href="{{ url_for('career.index') }}">Learning plan →</a>
+  </div>
+</div>
+
+{% if analysis.coverage_pct is none %}
+  <div class="alert alert-warning">{{ analysis.message }}</div>
+{% else %}
+<div class="row g-3">
+  <div class="col-md-6 col-lg-4"><div class="card-dark text-center">
+    <div class="card-title-row"><h2 class="h6 mb-0">Skill coverage</h2></div>
+    {{ ring(analysis.coverage_pct, '% covered', 170) }}
+    <p class="muted small mt-3 mb-0">Coverage = matched required skills ÷ distinct required skills × 100<br><b class="text-white">{{ analysis.matched_count }} ÷ {{ analysis.required_count }}</b> · skill gap <b class="text-white">{{ '%.1f' % analysis.gap_pct }}%</b></p>
+  </div></div>
+  <div class="col-md-6 col-lg-4"><div class="card-glass">
+    <div class="card-title-row"><h2>Matched · missing · related</h2></div>
+    <div class="mini-chart"><canvas aria-label="Skill status"
+      data-chart='{{ {"type": "doughnut", "labels": ["Matched", "Missing", "Related"], "values": [groups.matched|length, groups.missing|length, groups.related|length]}|tojson }}'></canvas></div>
+  </div></div>
+  <div class="col-lg-4"><div class="card-glass">
+    <div class="card-title-row"><h2>By category</h2></div>
+    {% for cat, c in by_category.items() %}
+      <div class="row-item"><div class="grow"><div class="t">{{ cat }}</div></div>
+        <span class="chip match" style="margin:0" title="Matched">{{ c.matched }}</span>
+        <span class="chip rel" style="margin:0" title="Related">{{ c.related }}</span>
+        <span class="chip miss" style="margin:0" title="Missing">{{ c.missing }}</span></div>
+    {% endfor %}
+    <div class="small text-soft mt-1">Order: matched · related · missing</div>
+  </div></div>
+</div>
+{% endif %}
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Matched skills</h2><span class="pill-label">{{ groups.matched|length }}</span></div>
+    {% for it in groups.matched %}{{ chip(it.skill, 'match') }}{% else %}<p class="muted mb-0">No required skills were matched yet.</p>{% endfor %}
+  </div></div>
+  <div class="col-lg-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Related / partially matched</h2><span class="pill-label">{{ groups.related|length }}</span></div>
+    {% for it in groups.related %}
+      <div class="row-item"><div class="grow"><div class="t">{{ it.skill }} <span class="text-soft small">· you have {{ it.related_to }}</span></div>
+        <div class="s">{{ it.learning_topic }}</div></div>{{ priority(it.priority) }}</div>
+    {% else %}<p class="muted mb-0">No related skills identified.</p>{% endfor %}
+  </div></div>
+
+  <div class="col-12"><div class="card-glass">
+    <div class="card-title-row"><h2>Missing skills</h2><span class="pill-label">{{ groups.missing|length }}</span></div>
+    {% if groups.missing %}
+    <div class="note mb-3">Learn these skills first. Only add a skill to your resume once you genuinely have it.</div>
+    <div class="table-responsive"><table class="table align-middle">
+      <thead><tr><th>Skill</th><th>Priority</th><th>Why it matters</th><th>What to learn</th><th>Practice idea</th></tr></thead>
+      <tbody>
+      {% for it in groups.missing %}
+        <tr><td><b>{{ it.skill }}</b><div class="small text-soft">{{ it.category }}</div></td><td>{{ priority(it.priority) }}</td>
+          <td class="small">{{ it.reason }}</td><td class="small">{{ it.learning_topic }}</td><td class="small">{{ it.practice_idea }}</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    {% else %}<p class="muted mb-0">No missing skills. Nice work!</p>{% endif %}
+  </div></div>
+
+  {% if history|length > 1 %}
+  <div class="col-12"><div class="card-glass">
+    <div class="card-title-row"><h2>Previous analyses</h2></div>
+    {% for h in history %}
+      <a class="row-item text-decoration-none" href="{{ url_for('skills.detail', analysis_id=h.id) }}" {% if h.id == analysis.id %}aria-current="page"{% endif %}>
+        <div class="grow"><div class="t">{{ h.job_title }}{% if h.id == analysis.id %} <span class="chip dark" style="margin:0">viewing</span>{% endif %}</div><div class="s">{{ h.created_at|dt }}</div></div>
+        {% if h.coverage_pct is not none %}<span class="chip match" style="margin:0">Coverage {{ '%.0f' % h.coverage_pct }}%</span>{% endif %}
+      </a>
+    {% endfor %}
+  </div></div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

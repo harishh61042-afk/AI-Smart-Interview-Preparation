@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty, csrf %}
+{% block title %}Upload resume{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">Step 1</div><h1>Upload your resume</h1><p>PDF or DOCX, up to 5&nbsp;MB. Uploading a new file creates a new version, so you can compare results later.</p></div></div>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card-glass">
+      <form method="post" enctype="multipart/form-data" data-loading="Reading and analysing your resume…">
+        {{ form.hidden_tag() }}
+        <label class="upload-zone d-block w-100" for="resumeFile">
+          <div class="big">📄</div>
+          <div class="fw-semibold">Drag &amp; drop your resume here</div>
+          <div class="text-soft small mb-2">or click to browse · PDF / DOCX · max 5 MB</div>
+          <div class="file-name fw-medium"></div>
+          <input class="visually-hidden" type="file" id="resumeFile" name="resume" accept=".pdf,.docx" required>
+        </label>
+        <button class="btn btn-dark btn-lg w-100 mt-3" type="submit">Upload &amp; analyse</button>
+        <p class="form-hint mt-2 mb-0">
+          {% if ocr_ok %}Scanned (image-only) PDFs are read with OCR, which can make small mistakes - a text-based PDF or DOCX is more accurate.
+          {% else %}Scanned (image-only) PDFs cannot be read on this computer yet: {{ ocr_hint }}{% endif %}
+          Files are stored under random names and never executed.</p>
+      </form>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card-glass">
+      <div class="card-title-row"><h2>Your resumes</h2><span class="pill-label">{{ resumes|length }}</span></div>
+      {% for r in resumes %}
+        <div class="row-item">
+          <div class="grow"><div class="t">{{ r.original_filename }} <span class="chip" style="margin:0">v{{ r.version }}</span></div>
+            <div class="s">{{ r.created_at|dt }} · {{ (r.file_size / 1024)|round|int }} KB · {{ r.evaluations.count() }} analysis run(s)</div></div>
+          <a class="btn btn-sm btn-dark" href="{{ url_for('resume.view', resume_id=r.id) }}">Open</a>
+          <form method="post" action="{{ url_for('resume.delete', resume_id=r.id) }}" data-confirm="Delete this resume file and its extracted text? Your earlier ATS results will be kept.">
+            {{ csrf() }}<button class="btn btn-sm btn-danger-soft" type="submit" aria-label="Delete {{ r.original_filename }}">Delete</button></form>
+        </div>
+      {% else %}{{ empty('📂', 'No resumes uploaded', 'Upload your first resume to see its analysis and ATS score.') }}{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

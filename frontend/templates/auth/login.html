@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="card-glass">
+    <h1 class="h3">Welcome back</h1>
+    <p class="muted">Log in to continue your preparation.</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.email, autocomplete='email', autofocus=true) }}
+      {{ field(form.password, autocomplete='current-password') }}
+      <button class="btn btn-dark w-100 btn-lg" type="submit">Log in</button>
+    </form>
+    <p class="text-center mt-3 mb-0 small">New here? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
+  </div>
+</div>
+{% endblock %}

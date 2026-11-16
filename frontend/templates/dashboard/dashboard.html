@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ring, bar, empty, chip %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Dashboard</div><h1>Welcome in, {{ current_user.first_name }}</h1>
+  <p>{% if next_step %}Your next step: <b>{{ next_step[0] }}</b>.{% else %}You have completed every step of the workflow. Keep practising and compare your progress.{% endif %}</p></div>
+  {% if next_step %}<a class="btn btn-dark btn-lg" href="{{ next_step[2] }}">{{ next_step[0] }} →</a>{% endif %}
+</div>
+
+{% if in_progress %}
+<div class="note mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <span>You have an interview in progress: <b>{{ in_progress.job_role }}</b> ({{ in_progress.answered_count }}/{{ in_progress.num_questions }} answered).</span>
+  <a class="btn btn-yellow btn-sm" href="{{ url_for('interview.take', session_id=in_progress.id) }}">Continue interview</a>
+</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card-glass">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="avatar" style="width:72px;height:72px;font-size:1.5rem;outline:4px solid var(--yellow)">{{ current_user.initials }}</div>
+        <div><h2 class="h5 mb-0">{{ current_user.name }}</h2><div class="text-soft small">{{ current_user.target_role or 'Set a target role in your profile' }}</div></div>
+      </div>
+      <div class="row g-2 text-center">
+        <div class="col-4"><div class="stat"><span class="num fs-3">{{ stats.resumes }}</span><span class="lbl">Resumes</span></div></div>
+        <div class="col-4"><div class="stat"><span class="num fs-3">{{ stats.evaluations }}</span><span class="lbl">ATS runs</span></div></div>
+        <div class="col-4"><div class="stat"><span class="num fs-3">{{ stats.interviews }}</span><span class="lbl">Interviews</span></div></div>
+      </div>
+      <hr class="my-3" style="opacity:.1">
+      <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-dark btn-sm" href="{{ url_for('resume.upload') }}">Upload resume</a>
+        <a class="btn btn-outline-dark btn-sm" href="{{ url_for('interview.index') }}">New interview</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6 col-lg-4">
+    <div class="card-dark">
+      <div class="card-title-row"><h2 class="h6 mb-0">Latest ATS estimate</h2>{% if latest_eval %}<span class="chip dark" style="background:#3a3b42;margin:0">{{ label }}</span>{% endif %}</div>
+      {% if latest_eval %}
+        <div class="d-flex align-items-center gap-3">
+          {{ ring(latest_eval.overall_score, '/ 100', 130) }}
+          <div class="small muted">for <b class="text-white">{{ latest_eval.job_title }}</b><br>{{ latest_eval.created_at|d }}<br>
+            <a class="text-warning" href="{{ url_for('resume.ats_report', eval_id=latest_eval.id) }}">View full report →</a></div>
+        </div>
+      {% else %}
+        <p class="muted mb-3">No ATS evaluation yet. Upload a resume and paste a job description to get your first score.</p>
+        <a class="btn btn-yellow btn-sm" href="{{ url_for('resume.upload') }}">Upload resume</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-md-6 col-lg-4">
+    <div class="card-yellow">
+      <div class="card-title-row"><h2 class="h6 mb-0">Skill coverage</h2>{% if latest_gap %}<a class="small text-dark" href="{{ url_for('skills.detail', analysis_id=latest_gap.id) }}">Details →</a>{% endif %}</div>
+      {% if latest_gap and latest_gap.coverage_pct is not none %}
+        <div class="stat mb-2"><span class="num">{{ '%.0f' % latest_gap.coverage_pct }}%</span><span class="lbl text-dark">{{ latest_gap.matched_count }} of {{ latest_gap.required_count }} required skills matched</span></div>
+        <div class="bar"><span style="width:0" data-value="{{ latest_gap.coverage_pct }}"></span></div>
+      {% elif latest_gap %}
+        <p class="mb-0">{{ latest_gap.message }}</p>
+      {% else %}
+        <p class="mb-0">Your skill-gap analysis appears here after your first ATS evaluation.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card-glass tight mt-3">
+  <div class="stepper" aria-label="Workflow progress">
+    {% for label_, done, href in steps %}
+      <a class="step {{ 'done' if done }} {{ 'next' if next_step and next_step[0] == label_ }}" href="{{ href }}"><span class="n">{{ '✓' if done else loop.index }}</span>{{ label_ }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-6"><div class="card-glass">
+    <div class="card-title-row"><h2>ATS score trend</h2><a class="small" href="{{ url_for('resume.compare') }}">Compare versions</a></div>
+    {% if ats_chart.scores %}<div class="mini-chart"><canvas data-chart='{{ {"type":"line","labels":ats_chart.labels,"values":ats_chart.scores,"max":100}|tojson }}' aria-label="ATS score trend"></canvas></div>
+    {% else %}{{ empty('📈', 'No scores yet', 'Your ATS scores over time will be charted here.') }}{% endif %}
+  </div></div>
+  <div class="col-lg-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Interview performance</h2><a class="small" href="{{ url_for('dashboard.history') }}">All history</a></div>
+    {% if int_chart.scores %}<div class="mini-chart"><canvas data-chart='{{ {"type":"bar","labels":int_chart.labels,"values":int_chart.scores,"max":10}|tojson }}' aria-label="Interview average scores"></canvas></div>
+    {% else %}{{ empty('🎤', 'No completed interviews', 'Finish a mock interview to see your average scores here.', url_for('interview.index'), 'Start an interview') }}{% endif %}
+  </div></div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-lg-7"><div class="card-glass">
+    <div class="card-title-row"><h2>Recent interviews</h2></div>
+    {% for s in recent_sessions %}
+      <a class="row-item text-decoration-none" href="{{ url_for('interview.report', session_id=s.id) }}">
+        <div class="grow"><div class="t">{{ s.job_role }}</div><div class="s">{{ s.interview_type|title }} · {{ s.difficulty|title }} · {{ s.completed_at|d }}</div></div>
+        <span class="score-pill">{{ s.avg_score|score }}/10</span>
+      </a>
+    {% else %}<p class="muted mb-0">Completed interviews will be listed here.</p>{% endfor %}
+  </div></div>
+  <div class="col-lg-5"><div class="card-dark">
+    <div class="card-title-row"><h2 class="h5 mb-0">Learning plan</h2><a class="small text-warning" href="{{ url_for('career.index') }}">Open →</a></div>
+    {% if stats.recs_total %}
+      <div class="stat mb-2"><span class="num">{{ stats.recs_done }}<small class="fs-5 muted"> / {{ stats.recs_total }}</small></span><span class="lbl">recommendations completed</span></div>
+      <div class="bar"><span style="width:0" data-value="{{ (stats.recs_done / stats.recs_total * 100) }}"></span></div>
+    {% else %}<p class="muted mb-0">Your personalised roadmap is created from your resume analysis and interview results.</p>{% endif %}
+  </div></div>
+</div>
+{% endblock %}

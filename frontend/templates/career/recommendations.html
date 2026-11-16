@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chip, priority, empty, csrf %}
+{% block title %}Career recommendations{% endblock %}
+{% block content %}
+{% if blocked %}
+<div class="page-head"><div><div class="eyebrow">Step 7 · Career plan</div><h1>Your learning roadmap</h1>
+  <p>Recommendations are built from your real results, so a little data is needed first.</p></div></div>
+<div class="card-glass">
+  <h2 class="h5">Complete these first</h2>
+  {% for label, href in blocked %}
+    <div class="row-item"><span class="q-dot done" aria-hidden="true">{{ loop.index }}</span><div class="grow t">{{ label }}</div><a class="btn btn-sm btn-dark" href="{{ href }}">Go</a></div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="page-head">
+  <div><div class="eyebrow">Step 7 · Career plan</div><h1>Your learning roadmap</h1>
+    <p>Built from your skill gaps, ATS analysis, interview weaknesses and career goals. These are suggestions, not guarantees of job offers or ATS scores.</p></div>
+  <form method="post" action="{{ url_for('career.refresh') }}" data-loading="Refreshing recommendations…"
+        data-confirm="Refresh recommendations from your latest results? Items you completed are kept; items that are no longer relevant move to history.">
+    {{ form.hidden_tag() }}<button class="btn btn-dark" type="submit">↻ Refresh recommendations</button>
+  </form>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4"><div class="card-yellow">
+    <div class="card-title-row"><h2 class="h6 mb-0">Progress</h2></div>
+    <div class="stat mb-2"><span class="num">{{ done }}<small class="fs-5"> / {{ recs|length }}</small></span><span class="lbl text-dark">recommendations completed</span></div>
+    <div class="bar"><span style="width:0" data-value="{{ (done / recs|length * 100) if recs else 0 }}"></span></div>
+  </div></div>
+  <div class="col-lg-8"><div class="card-glass">
+    <div class="card-title-row"><h2>Based on</h2></div>
+    <div class="row g-3">
+      <div class="col-sm-4"><div class="eyebrow">Target role</div>{{ profile.role or 'Not set' }}</div>
+      <div class="col-sm-4"><div class="eyebrow">ATS estimate</div>{% if profile.ats %}{{ '%.0f' % profile.ats.overall }} / 100{% else %}No analysis yet{% endif %}</div>
+      <div class="col-sm-4"><div class="eyebrow">Interviews</div>{% if profile.interview %}{{ profile.interview.sessions }} completed · avg {{ profile.interview.avg }}/10{% else %}None completed{% endif %}</div>
+    </div>
+    {% if profile.missing %}<div class="eyebrow mt-3 mb-1">Missing skills</div>{% for m in profile.missing[:8] %}{{ chip(m.skill, 'miss') }}{% endfor %}{% endif %}
+    {% if no_interview %}<div class="note mt-2">No completed mock interview yet. <a href="{{ url_for('interview.index') }}">Take one</a> and refresh to add interview weaknesses to this plan.</div>{% endif %}
+  </div></div>
+</div>
+
+<div class="mt-3">
+{% for step in roadmap %}
+  <div class="card-glass mb-3">
+    <div class="card-title-row">
+      <h2 class="d-flex align-items-center gap-2"><span class="q-dot done" aria-hidden="true">{{ step.step }}</span> {{ step.title }}</h2>
+      <span class="pill-label">{{ step['items']|length }}</span>
+    </div>
+    {% for entry in step['items'] %}
+      {% set r = entry.obj %}
+      <div class="row-item" id="rec-{{ r.id }}" style="{{ 'opacity:.6' if r.is_completed }}">
+        <div class="grow">
+          <div class="t">{{ labels.get(r.category, r.category) }} · {{ r.title }} {{ priority(r.priority) }}</div>
+          {% if r.detail %}<div class="s">{{ r.detail }}</div>{% endif %}
+          {% if r.reason %}<div class="s"><b>Why:</b> {{ r.reason }}</div>{% endif %}
+          {% if r.resource_url %}<div class="s"><a href="{{ r.resource_url }}" target="_blank" rel="noopener noreferrer">{{ r.resource_title or r.resource_url }} ↗</a></div>{% endif %}
+        </div>
+        <form method="post" action="{{ url_for('career.toggle', rec_id=r.id) }}">
+          {{ csrf() }}
+          <button class="btn btn-sm {{ 'btn-outline-dark' if r.is_completed else 'btn-yellow' }}" type="submit">{{ 'Undo' if r.is_completed else 'Mark done' }}</button>
+        </form>
+      </div>
+    {% else %}
+      <p class="muted mb-0">Nothing to do here right now.</p>
+    {% endfor %}
+  </div>
+{% endfor %}
+</div>
+
+{% if history %}
+<div class="card-glass mt-3">
+  <div class="card-title-row"><h2>Earlier recommendations</h2><span class="pill-label">{{ history|length }}</span></div>
+  <p class="muted small">No longer suggested after a refresh. Completed items stay here as your history.</p>
+  {% for r in history %}
+    <div class="row-item"><div class="grow"><div class="t">{{ r.title }}</div><div class="s">{{ labels.get(r.category, r.category) }}</div></div>
+      {% if r.is_completed %}<span class="chip match" style="margin:0">Completed {{ r.completed_at|d }}</span>{% else %}<span class="chip" style="margin:0">Not completed</span>{% endif %}</div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<p class="form-hint mt-3">Learning links point to official documentation or established learning sites. Check each site for current availability. Certification areas are optional.</p>
+{% endif %}
+{% endblock %}

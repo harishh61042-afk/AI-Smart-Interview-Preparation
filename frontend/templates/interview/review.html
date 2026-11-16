@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Review answers{% endblock %}
+{% block content %}
+<div class="iv">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Review · {{ sess.job_role }}</div>
+      <h1>All questions &amp; answers</h1>
+      <p>{{ r.correct }} correct · {{ r.incorrect }} incorrect · {{ r.unanswered }} unanswered · {{ '%g' % r.percentage }}% final score</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-dark" href="{{ url_for('interview.report', session_id=sess.id) }}">← Back to report</a>
+      <a class="btn btn-yellow" href="{{ url_for('interview.index') }}">Start another interview</a>
+    </div>
+  </div>
+
+  {% for q in sess.questions %}
+    {% set ans = q.answer %}
+    <article class="review-item" aria-label="Question {{ q.position }}">
+      <div class="q-meta" style="margin-bottom:8px">
+        <span class="q-num" style="color:var(--ink)">Question {{ q.position }}</span>
+        {% if q.topic %}<span class="chip" style="margin:0">{{ q.topic }}</span>{% endif %}
+        <span class="chip" style="margin:0">{{ q.difficulty|title }}</span>
+        {% if ans is none %}<span class="chip" style="margin:0">Unanswered · 0 marks</span>
+        {% elif q.is_written %}<span class="chip {{ 'match' if ans.is_correct else 'miss' }}" style="margin:0">{{ '%.1f' % ans.evaluation.score }} / 10</span>
+        {% elif ans.is_correct %}<span class="chip match" style="margin:0">✓ Correct</span>
+        {% else %}<span class="chip miss" style="margin:0">✗ Incorrect</span>{% endif %}
+        <span class="chip" style="margin:0">{{ 'Written answer' if q.is_written else 'Multiple choice' }}</span>
+      </div>
+      <div class="q-text">{{ q.text|code }}</div>
+      {% if q.is_written %}
+        {% set ev = ans.evaluation if ans is not none else none %}
+        <div class="written-review">
+          <div class="eyebrow mb-1">Your answer{% if ans is not none and ans.input_method == 'voice' %} · 🎤 spoken{% endif %}</div>
+          {% if ans is none %}<p class="muted mb-0">No answer was submitted for this question.</p>
+          {% else %}<p class="mb-2" style="white-space:pre-wrap">{{ ans.text }}</p>
+            {% if ev %}
+            <div class="chips-row">
+              <span class="chip" style="margin:0">Relevance {{ '%.1f' % (ev.relevance or 0) }}</span>
+              <span class="chip" style="margin:0">Completeness {{ '%.1f' % (ev.completeness or 0) }}</span>
+              <span class="chip" style="margin:0">Communication {{ '%.1f' % (ev.communication or 0) }}</span>
+            </div>
+            <ul class="list-clean small mt-2 mb-0">
+              {% for x in ev.strengths[:2] %}<li>✓ {{ x }}</li>{% endfor %}
+              {% for x in ev.weaknesses[:2] %}<li>• {{ x }}</li>{% endfor %}
+              {% for x in ev.suggestions[:2] %}<li>→ {{ x }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+          {% endif %}
+        </div>
+        {% if q.expected_answer %}<div class="explain mt-2"><b>Guide to a good answer:</b> {{ q.expected_answer }}</div>{% endif %}
+      {% else %}
+      <div class="opts" role="list">
+        {% for opt in q.options %}
+        {% set is_right = loop.index0 == q.correct_index %}
+        {% set is_picked = ans is not none and loop.index0 == ans.selected_index %}
+        <div class="opt opt-static {{ 'is-correct' if is_right }} {{ 'is-wrong' if is_picked and not is_right }}" role="listitem">
+          <span class="opt-body">
+            <span class="opt-key" aria-hidden="true">{{ letters[loop.index0] }}</span>
+            <span class="opt-text">{{ opt|code }}</span>
+            {% if is_right %}<span class="opt-tag t-correct">{{ 'Your answer · Correct' if is_picked else 'Correct answer' }}</span>
+            {% elif is_picked %}<span class="opt-tag t-wrong">Your answer</span>{% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="explain mt-2"><b>Explanation:</b> {{ (q.explanation or 'No explanation is stored for this question.')|code }}</div>
+      {% endif %}
+    </article>
+  {% endfor %}
+
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-outline-dark" href="{{ url_for('interview.report', session_id=sess.id) }}">← Back to report</a>
+    <a class="btn btn-yellow" href="{{ url_for('interview.index') }}">Start another interview</a>
+  </div>
+</div>
+{% endblock %}

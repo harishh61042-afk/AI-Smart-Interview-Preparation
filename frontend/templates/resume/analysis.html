@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, chip, empty, csrf %}
+{% block title %}Resume analysis{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Step 2 · Resume analysis</div><h1>{{ a.candidate_name or resume.original_filename }}</h1>
+    <p>{{ resume.original_filename }} · version {{ resume.version }} · {{ a.word_count }} words. Everything below was read from your file – nothing is invented.</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-dark" href="{{ url_for('resume.original_file', resume_id=resume.id) }}" {% if can_preview %}target="_blank" rel="noopener"{% endif %}>{{ 'View original file' if can_preview else 'Download original file' }}</a>
+    <a class="btn btn-outline-dark" href="{{ url_for('resume.upload') }}">All resumes</a>
+  </div>
+</div>
+
+{% if quality.level != 'ok' %}
+<div class="alert alert-warning mb-3" role="alert">
+  <div class="fw-semibold mb-1">{{ "This file does not look like a resume, or it was not read properly." if quality.level == 'poor' else "Some parts of this resume may not have been read properly." }}</div>
+  <ul class="mb-2 ps-3">{% for problem in quality.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  <div class="small mb-2">Compare the <b>Extracted text preview</b> below with your original file. If text is missing or jumbled, try a text-based PDF (export it from Word or Google Docs instead of scanning or screenshotting) or a DOCX file, and use a plain single-column layout with standard headings such as Education, Skills, Projects and Experience.</div>
+  <a class="btn btn-dark btn-sm" href="{{ url_for('resume.upload') }}">Upload a better copy</a>
+</div>
+{% endif %}
+
+<div class="row g-3 ra">
+  <div class="col-lg-7">
+    <div class="card-glass mb-3">
+      <div class="card-title-row"><h2>Detected information</h2></div>
+      <div class="row g-3">
+        <div class="col-sm-6"><div class="eyebrow">Name</div>{{ a.candidate_name or 'Not detected' }}</div>
+        <div class="col-sm-6"><div class="eyebrow">Email</div>{{ a.email or 'Not detected' }}</div>
+        <div class="col-sm-6"><div class="eyebrow">Phone</div>{{ a.phone or 'Not detected' }}</div>
+        <div class="col-sm-6"><div class="eyebrow">Sections found</div>{% for s in a.sections %}{{ chip(s|title) }}{% else %}None{% endfor %}</div>
+      </div>
+      <hr style="opacity:.1">
+      <div class="eyebrow mb-2">Technical skills</div>
+      {% for cat, skills in a.skills.items() %}<div class="mb-1"><span class="small text-soft">{{ cat }}</span><br>{% for s in skills %}{{ chip(s, 'match') }}{% endfor %}</div>{% else %}<p class="muted">No known technical skills were detected. Add a “Skills” section.</p>{% endfor %}
+      {% if a.soft_skills %}<div class="eyebrow mt-2 mb-2">Soft skills</div>{% for s in a.soft_skills %}{{ chip(s, 'rel') }}{% endfor %}{% endif %}
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-6"><div class="card-glass tight"><h3>Education</h3>{% if a.education %}<ul class="list-clean small">{% for e in a.education %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<p class="muted small mb-0">No education section detected.</p>{% endif %}</div></div>
+      <div class="col-md-6"><div class="card-glass tight"><h3>Projects</h3>{% if a.projects %}<ul class="list-clean small">{% for e in a.projects %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<p class="muted small mb-0">No projects detected.</p>{% endif %}</div></div>
+      <div class="col-md-6"><div class="card-glass tight"><h3>Experience</h3>{% if a.experience %}<ul class="list-clean small">{% for e in a.experience[:6] %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<p class="muted small mb-0">No experience / internship section detected.</p>{% endif %}</div></div>
+      <div class="col-md-6"><div class="card-glass tight"><h3>Certifications</h3>{% if a.certifications %}<ul class="list-clean small">{% for e in a.certifications %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<p class="muted small mb-0">No certifications detected.</p>{% endif %}</div></div>
+    </div>
+
+    <div class="card-glass mb-3">
+      <div class="card-title-row"><h2>Parsing &amp; formatting checks</h2></div>
+      {% for c in a.format_checks %}
+        <div class="row-item"><span>{{ '✅' if c.passed else '⚠️' }}</span><div class="grow"><div class="t">{{ c.label }}</div>{% if c.tip %}<div class="s">{{ c.tip }}</div>{% endif %}</div><span class="small text-soft">{{ c.points }}/{{ c.max }}</span></div>
+      {% endfor %}
+    </div>
+
+    <div class="card-glass{% if can_preview %} mb-3{% endif %}">
+      <div class="card-title-row"><h2>Extracted text preview</h2><span class="pill-label">first 3,500 characters</span></div>
+      <div class="resume-preview">{{ preview }}</div>
+    </div>
+
+    {% if can_preview %}
+    <div class="card-glass">
+      <details {% if quality.level != 'ok' %}open{% endif %}>
+        <summary class="fw-semibold" style="cursor:pointer">Original file preview (PDF)</summary>
+        <iframe class="mt-3 w-100" style="height:560px;border:1px solid rgba(0,0,0,.12);border-radius:12px" loading="lazy"
+                title="Preview of {{ resume.original_filename }}" src="{{ url_for('resume.original_file', resume_id=resume.id) }}"></iframe>
+      </details>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="sticky-side">
+      <div class="card-dark mb-3">
+        <h2 class="h5">Evaluate against a job</h2>
+        <p class="muted small">Paste the full job description. We reuse your previous target job so you don’t have to retype it.</p>
+        <form method="post" action="{{ url_for('resume.evaluate', resume_id=resume.id) }}" data-loading="Calculating your ATS score and skill gaps…" novalidate>
+          {{ form.hidden_tag() }}
+          <div class="mb-3"><label class="form-label" for="{{ form.job_title.id }}">Target job title</label>{{ form.job_title(class='form-control' ~ (' is-invalid' if form.job_title.errors else '')) }}{% for e in form.job_title.errors %}<div class="invalid-feedback d-block text-warning">{{ e }}</div>{% endfor %}</div>
+          <div class="mb-3"><label class="form-label" for="{{ form.company.id }}">Target company (optional)</label>{{ form.company(class='form-control') }}</div>
+          <div class="mb-3"><label class="form-label" for="{{ form.job_description.id }}">Job description</label>{{ form.job_description(class='form-control' ~ (' is-invalid' if form.job_description.errors else ''), rows=9) }}{% for e in form.job_description.errors %}<div class="invalid-feedback d-block text-warning">{{ e }}</div>{% endfor %}</div>
+          <button class="btn btn-yellow w-100 btn-lg" type="submit">Run ATS &amp; skill-gap analysis</button>
+        </form>
+      </div>
+      <div class="card-glass">
+        <div class="card-title-row"><h3>Previous runs for this resume</h3></div>
+        {% for e in evaluations %}<a class="row-item text-decoration-none" href="{{ url_for('resume.ats_report', eval_id=e.id) }}"><div class="grow"><div class="t">{{ e.job_title }}</div><div class="s">{{ e.created_at|dt }}</div></div><span class="score-pill">{{ e.overall_score|score }}</span></a>
+        {% else %}<p class="muted small mb-0">No analysis yet.</p>{% endfor %}
+        <form class="mt-3" method="post" action="{{ url_for('resume.delete', resume_id=resume.id) }}" data-confirm="Delete this resume file and its extracted text? Your earlier ATS results will be kept.">{{ csrf() }}<button class="btn btn-danger-soft btn-sm" type="submit">Delete this resume</button></form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

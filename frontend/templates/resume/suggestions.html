@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chip, empty %}
+{% block title %}Resume suggestions{% endblock %}
+{% block content %}
+{% set cat_labels = {'sections': 'Missing sections', 'keywords': 'Keywords & job alignment', 'bullets': 'Bullet points',
+                     'projects': 'Projects', 'metrics': 'Measurable achievements', 'grammar': 'Grammar & readability',
+                     'structure': 'Structure & formatting', 'ai': 'AI wording suggestions'} %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">Step 4 · Improvement suggestions</div>
+    <h1>Make your resume stronger</h1>
+    <p>For <b>{{ ev.job_title }}</b> · {{ ev.created_at|d }}. Suggestions are starting points: never add skills, metrics or achievements that are not true.</p>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a class="btn btn-outline-dark" href="{{ url_for('resume.ats_report', eval_id=ev.id) }}">← ATS report</a>
+    <a class="btn btn-outline-dark" href="{{ url_for('resume.download_pdf', eval_id=ev.id) }}">Download PDF</a>
+  </div>
+</div>
+
+<div class="note mb-3">Rewrites are <b>suggestions you must verify</b>. Replace the [bracketed] parts with real facts from your own work, or leave the original wording.</div>
+
+{% if grouped %}
+  {% for cat, items in grouped.items() %}
+  <div class="card-glass mb-3">
+    <div class="card-title-row"><h2>{{ cat_labels.get(cat, cat|replace('_', ' ')|title) }}</h2><span class="pill-label">{{ items|length }}</span></div>
+    {% for s in items %}
+      <div class="row-item flex-column align-items-stretch">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <div class="t">{{ s.title }}</div>
+          {% if s.is_ai %}<span class="chip rel" style="margin:0">AI suggestion · verify</span>{% endif %}
+        </div>
+        {% if s.detail %}<div class="s">{{ s.detail }}</div>{% endif %}
+        {% if s.original_text or s.suggested_text %}
+          <div class="row g-2 mt-1">
+            {% if s.original_text %}<div class="col-md-6"><div class="eyebrow mb-1">Original</div><div class="resume-preview" style="max-height:none">{{ s.original_text }}</div></div>{% endif %}
+            {% if s.suggested_text %}<div class="col-md-6"><div class="eyebrow mb-1">Suggested</div>
+              <div class="sample">{{ s.suggested_text }}</div>
+              <button type="button" class="btn btn-sm btn-outline-dark mt-2 copy-btn" data-copy="{{ s.suggested_text }}">Copy suggestion</button></div>{% endif %}
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="card-glass">{{ empty('✅', 'No suggestions', 'Nothing needed improvement for this analysis.', url_for('resume.ats_report', eval_id=ev.id), 'Back to ATS report') }}</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chip, empty %}
+{% block title %}Compare ATS results{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Progress</div><h1>Compare ATS results</h1>
+    <p>Pick two evaluations (for example two versions of your resume) to see what changed.</p></div>
+  <a class="btn btn-outline-dark" href="{{ url_for('dashboard.history') }}">History</a>
+</div>
+
+{% if evals|length < 2 %}
+  <div class="card-glass">{{ empty('📊', 'You need two evaluations to compare', 'Run the ATS analysis at least twice (for example after improving your resume) and the comparison appears here.', url_for('resume.upload'), 'Go to resumes') }}</div>
+{% else %}
+  <div class="card-glass mb-3">
+    <form method="get" action="{{ url_for('resume.compare') }}" class="row g-3 align-items-end">
+      <div class="col-md-5"><label class="form-label" for="cmpA">Earlier (A)</label>
+        <select class="form-select" id="cmpA" name="a">
+          {% for e in evals %}<option value="{{ e.id }}" {{ 'selected' if a and a.id == e.id }}>{{ e.created_at|d }} · {{ e.job_title }} · {{ e.overall_score|score }} · {{ e.resume_label or 'resume' }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-5"><label class="form-label" for="cmpB">Later (B)</label>
+        <select class="form-select" id="cmpB" name="b">
+          {% for e in evals %}<option value="{{ e.id }}" {{ 'selected' if b and b.id == e.id }}>{{ e.created_at|d }} · {{ e.job_title }} · {{ e.overall_score|score }} · {{ e.resume_label or 'resume' }}</option>{% endfor %}
+        </select></div>
+      <div class="col-md-2"><button class="btn btn-dark w-100" type="submit">Compare</button></div>
+    </form>
+  </div>
+
+  {% if a and b %}
+  {% set rows = [('Overall score', a.overall_score, b.overall_score), ('Keyword coverage', a.keyword_score, b.keyword_score),
+                 ('Section completeness', a.section_score, b.section_score), ('Formatting & parsing', a.format_score, b.format_score),
+                 ('Skills & experience', a.skills_score, b.skills_score)] %}
+  <div class="row g-3">
+    <div class="col-lg-7"><div class="card-glass">
+      <div class="card-title-row"><h2>Score changes</h2></div>
+      <div class="table-responsive"><table class="table align-middle">
+        <thead><tr><th>Category</th><th>A</th><th>B</th><th>Change</th></tr></thead>
+        <tbody>
+        {% for name, va, vb in rows %}
+          {% set d = vb - va %}
+          <tr><td>{{ name }}</td><td>{{ va|score }}</td><td>{{ vb|score }}</td>
+            <td>{% if d > 0.049 %}<span class="cmp-up">▲ {{ '%.1f' % d }}</span>{% elif d < -0.049 %}<span class="cmp-down">▼ {{ '%.1f' % (-d) }}</span>{% else %}<span class="text-soft">no change</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody></table></div>
+      <p class="small text-soft mb-0">A: {{ a.job_title }} ({{ a.resume_label or 'resume' }}) · B: {{ b.job_title }} ({{ b.resume_label or 'resume' }}). Scores are only directly comparable when both use the same job description.</p>
+    </div></div>
+    <div class="col-lg-5"><div class="card-glass">
+      <div class="card-title-row"><h2>Side by side</h2></div>
+      <div class="mini-chart" style="height:260px"><canvas aria-label="ATS score comparison"
+        data-chart='{{ {"type": "compare", "labels": ["Overall", "Keywords", "Sections", "Format", "Skills"],
+                        "datasets": [{"label": "A", "values": rows|map(attribute=1)|list}, {"label": "B", "values": rows|map(attribute=2)|list}]}|tojson }}'></canvas></div>
+    </div></div>
+
+    <div class="col-lg-6"><div class="card-glass">
+      <div class="card-title-row"><h2>Keywords gained in B</h2></div>
+      {% set gained = b.matched_keywords|reject('in', a.matched_keywords)|list %}
+      {% for k in gained %}{{ chip(k, 'match') }}{% else %}<p class="muted mb-0">No new matching keywords.</p>{% endfor %}
+    </div></div>
+    <div class="col-lg-6"><div class="card-glass">
+      <div class="card-title-row"><h2>Still missing in B</h2></div>
+      {% for k in b.missing_keywords %}{{ chip(k, 'miss') }}{% else %}<p class="muted mb-0">Nothing missing.</p>{% endfor %}
+    </div></div>
+  </div>
+  {% endif %}
+{% endif %}
+{% endblock %}

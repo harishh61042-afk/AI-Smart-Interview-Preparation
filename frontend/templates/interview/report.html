@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ring, chip, csrf %}
+{% block title %}Interview report{% endblock %}
+{% block content %}
+<div class="iv">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Interview completion report</div>
+      <h1>{{ sess.job_role }}</h1>
+      <p>{{ sess.interview_type|itype }} · {{ sess.difficulty|title }} · started {{ sess.created_at|dt }} · completed {{ sess.completed_at|dt }} (UTC). Every figure comes from the answers saved for this interview.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-dark" href="{{ url_for('interview.review', session_id=sess.id) }}">Review all questions &amp; answers</a>
+      <a class="btn btn-yellow" href="{{ url_for('interview.index') }}">Start another interview</a>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card-dark">
+        <div class="score-hero">
+          {{ ring(r.percentage, '% score', 170) }}
+          <div>
+            <div class="eyebrow" style="color:var(--yellow)">{{ r.level }}</div>
+            <div class="h3 mb-1">Final score: {{ '%g' % r.percentage }}%</div>
+            <p class="muted mb-2">{{ r.summary }}</p>
+            <div class="bar" role="progressbar" aria-valuenow="{{ '%.0f' % r.percentage }}" aria-valuemin="0" aria-valuemax="100" aria-label="Final score"><span style="width:0" data-value="{{ r.percentage }}"></span></div>
+            {% if r.written %}
+            <p class="small muted mt-2 mb-0">{{ '%g' % r.points }} marks ÷ {{ r.total_questions }} questions × 100. Each question is worth {{ '%g' % r.marks_per_question }} marks: a correct multiple-choice answer earns all of them, a written answer earns its score ÷ 10 of them; unanswered questions earn none.</p>
+            {% else %}
+            <p class="small muted mt-2 mb-0">{{ r.correct }} correct ÷ {{ r.total_questions }} questions × 100. Each correct answer is worth {{ '%g' % r.marks_per_question }} marks; unanswered questions earn none.</p>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-5">
+      <div class="card-glass">
+        <div class="card-title-row"><h2>Results</h2></div>
+        <div class="stat-grid">
+          <div class="stat-tile"><span class="num">{{ r.total_questions }}</span><span class="lbl">Total questions</span></div>
+          <div class="stat-tile"><span class="num">{{ r.answered }}</span><span class="lbl">Answered</span></div>
+          <div class="stat-tile good"><span class="num">{{ r.correct }}</span><span class="lbl">{{ 'Correct / good' if r.written else 'Correct' }}</span></div>
+          <div class="stat-tile bad"><span class="num">{{ r.incorrect }}</span><span class="lbl">{{ 'Incorrect / weak' if r.written else 'Incorrect' }}</span></div>
+          <div class="stat-tile"><span class="num">{{ r.unanswered }}</span><span class="lbl">Unanswered</span></div>
+        </div>
+        {% if r.written %}<p class="form-hint mt-2 mb-0">A written answer counts as "good" when it scores 6/10 or more.</p>{% endif %}
+        {% if r.unanswered %}<p class="form-hint mt-2 mb-0">You finished with {{ r.unanswered }} unanswered question(s). They count as zero marks and are never counted as correct.</p>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if r.written %}
+  <div class="row g-3 mt-1">
+    <div class="col-12">
+      <div class="card-glass">
+        <div class="card-title-row"><h2>Written-answer feedback</h2><span class="pill-label">{{ r.written.answered }}/{{ r.written.total }} answered</span></div>
+        {% if r.written.answered %}
+        <div class="stat-grid">
+          <div class="stat-tile"><span class="num">{{ '%g' % r.written.avg_score }}<small class="fs-6">/10</small></span><span class="lbl">Average score</span></div>
+          <div class="stat-tile"><span class="num">{{ '%g' % r.written.relevance }}</span><span class="lbl">Relevance</span></div>
+          <div class="stat-tile"><span class="num">{{ '%g' % r.written.completeness }}</span><span class="lbl">Completeness</span></div>
+          <div class="stat-tile"><span class="num">{{ '%g' % r.written.communication }}</span><span class="lbl">Communication</span></div>
+        </div>
+        <p class="form-hint mt-2 mb-0">Averages of your written answers, each out of 10. Open the review to read the feedback for every answer.</p>
+        {% else %}<p class="muted mb-0">No written answer was submitted in this interview.</p>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="row g-3 mt-1">
+    <div class="col-lg-5">
+      <div class="card-glass">
+        <div class="card-title-row"><h2>Answer breakdown</h2></div>
+        <div class="mini-chart"><canvas aria-label="Correct, incorrect and unanswered questions"
+          data-chart='{{ {"type": "doughnut", "labels": ["Correct", "Incorrect", "Unanswered"], "values": [r.correct, r.incorrect, r.unanswered], "colors": ["#1f7a4d", "#d9534f", "#c9ccd6"]}|tojson }}'></canvas></div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card-glass">
+        <div class="card-title-row"><h2>Accuracy by topic</h2></div>
+        {% for t in r.topics %}
+          <div class="topic-row">
+            <span>{{ t.topic }}</span>
+            <div class="bar" role="progressbar" aria-valuenow="{{ '%.0f' % (t.accuracy or 0) }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ t.topic }} accuracy"><span style="width:0" data-value="{{ t.accuracy or 0 }}"></span></div>
+            <b>{% if t.accuracy is none %}—{% else %}{{ '%.0f' % t.accuracy }}%{% endif %}<span class="muted fw-normal"> ({{ t.correct }}/{{ t.asked }})</span></b>
+          </div>
+        {% endfor %}
+        <p class="form-hint mb-0">Each topic shows the marks earned out of the questions answered (written answers count by score). "—" means no question in that topic was answered.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mt-1">
+    <div class="col-md-6 col-lg-4">
+      <div class="card-glass"><div class="card-title-row"><h2>Strongest topics</h2></div>
+        {% for s in r.strongest %}<div class="row-item"><div class="grow t">{{ s.topic }}</div><span class="score-pill">{{ '%.0f' % s.accuracy }}%</span></div>
+        {% else %}<p class="muted mb-0">No topic reached 70% yet. Keep practising.</p>{% endfor %}
+      </div>
+    </div>
+    <div class="col-md-6 col-lg-4">
+      <div class="card-glass"><div class="card-title-row"><h2>Weakest topics</h2></div>
+        {% for s in r.weakest %}<div class="row-item"><div class="grow t">{{ s.topic }}</div><span class="chip miss" style="margin:0">{{ '%.0f' % s.accuracy }}%</span></div>
+        {% else %}<p class="muted mb-0">No weak topics. Every answered topic is at 70% or more.</p>{% endfor %}
+      </div>
+    </div>
+    <div class="col-lg-4">
+      <div class="card-glass"><div class="card-title-row"><h2>Recommended topics to revise</h2></div>
+        {% for t in r.revise %}{{ chip(t, 'rel') }}{% else %}<p class="muted mb-2">Nothing urgent to revise.</p>{% endfor %}
+        <ul class="list-clean small mt-2 mb-0">{% for rec in r.recommendations %}<li>{{ rec }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mt-3">
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-dark" href="{{ url_for('interview.review', session_id=sess.id) }}">Review all questions &amp; answers</a>
+      <a class="btn btn-yellow" href="{{ url_for('interview.index') }}">Start another interview</a>
+      <a class="btn btn-outline-dark" href="{{ url_for('career.index') }}">Learning plan →</a>
+    </div>
+    <form method="post" action="{{ url_for('interview.delete', session_id=sess.id) }}" data-confirm="Delete this interview report permanently?">
+      {{ csrf() }}<button class="btn btn-danger-soft btn-sm" type="submit">Delete this interview</button>
+    </form>
+  </div>
+  <p class="form-hint mt-3 mb-0">Multiple-choice marks come from fixed answer keys; written answers are scored from the evaluation shown with each answer (AI provider or the built-in local rubric). Practice results are an estimate of readiness, not a hiring decision.</p>
+</div>
+{% endblock %}

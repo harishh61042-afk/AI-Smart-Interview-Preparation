@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty, csrf %}
+{% block title %}History{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">Progress</div><h1>Resume &amp; interview history</h1><p>Revisit every resume, ATS evaluation, skill-gap analysis and interview you have completed.</p></div>
+  <a class="btn btn-outline-dark" href="{{ url_for('resume.compare') }}">Compare ATS results</a></div>
+
+<div class="row g-3">
+  <div class="col-12"><div class="card-glass">
+    <div class="card-title-row"><h2>ATS evaluations</h2><span class="pill-label">{{ evaluations|length }}</span></div>
+    {% if evaluations %}<div class="table-responsive"><table class="table table-hover align-middle">
+      <thead><tr><th>Date</th><th>Role</th><th>Resume</th><th>Score</th><th></th></tr></thead><tbody>
+      {% for e in evaluations %}<tr>
+        <td>{{ e.created_at|dt }}</td><td>{{ e.job_title }}{% if e.company %}<div class="small text-soft">{{ e.company }}</div>{% endif %}</td>
+        <td class="small">{{ e.resume_label or '—' }}</td><td><span class="score-pill">{{ e.overall_score|score }}</span></td>
+        <td class="text-end text-nowrap"><a class="btn btn-sm btn-outline-dark" href="{{ url_for('resume.ats_report', eval_id=e.id) }}">Report</a>
+          {% if e.skill_gap %}<a class="btn btn-sm btn-outline-dark" href="{{ url_for('skills.detail', analysis_id=e.skill_gap.id) }}">Skills</a>{% endif %}
+          <a class="btn btn-sm btn-outline-dark" href="{{ url_for('resume.suggestions', eval_id=e.id) }}">Tips</a></td></tr>{% endfor %}
+      </tbody></table></div>
+    {% else %}{{ empty('📄', 'No evaluations yet', 'Upload a resume and enter a job description to create your first ATS evaluation.', url_for('resume.upload'), 'Upload resume') }}{% endif %}
+  </div></div>
+
+  <div class="col-lg-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Interviews</h2><span class="pill-label">{{ sessions|length }}</span></div>
+    {% for s in sessions %}
+      <div class="row-item">
+        <div class="grow"><div class="t">{{ s.job_role }}</div><div class="s">{{ s.interview_type|title }} · {{ s.difficulty|title }} · {{ s.created_at|d }} · {{ s.answered_count }}/{{ s.num_questions }} answered</div></div>
+        {% if s.status == 'completed' %}<span class="score-pill">{{ s.avg_score|score }}/10</span>
+          <a class="btn btn-sm btn-outline-dark" href="{{ url_for('interview.report', session_id=s.id) }}">Report</a>
+        {% else %}<span class="chip">In progress</span><a class="btn btn-sm btn-yellow" href="{{ url_for('interview.take', session_id=s.id) }}">Continue</a>{% endif %}
+      </div>
+    {% else %}{{ empty('🎤', 'No interviews yet', 'Your mock interviews will appear here.', url_for('interview.index'), 'Start an interview') }}{% endfor %}
+  </div></div>
+
+  <div class="col-lg-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Resumes</h2><span class="pill-label">{{ resumes|length }}</span></div>
+    {% for r in resumes %}
+      <div class="row-item">
+        <div class="grow"><div class="t">{{ r.original_filename }} <span class="chip" style="margin:0">v{{ r.version }}</span></div>
+          <div class="s">{{ r.created_at|dt }} · {{ r.file_type|upper }}{% if r.is_deleted %} · deleted (history kept){% endif %}</div></div>
+        {% if not r.is_deleted %}<a class="btn btn-sm btn-outline-dark" href="{{ url_for('resume.view', resume_id=r.id) }}">Open</a>{% endif %}
+      </div>
+    {% else %}{{ empty('📄', 'No resumes yet', 'Upload your first resume to get started.', url_for('resume.upload'), 'Upload resume') }}{% endfor %}
+  </div></div>
+
+  <div class="col-12"><div class="card-glass">
+    <div class="card-title-row"><h2>Skill-gap analyses</h2><span class="pill-label">{{ gaps|length }}</span></div>
+    {% for g in gaps %}
+      <a class="row-item text-decoration-none" href="{{ url_for('skills.detail', analysis_id=g.id) }}">
+        <div class="grow"><div class="t">{{ g.job_title }}</div><div class="s">{{ g.created_at|dt }}</div></div>
+        {% if g.coverage_pct is not none %}<span class="chip match" style="margin:0">Coverage {{ '%.0f' % g.coverage_pct }}%</span><span class="chip miss" style="margin:0">Gap {{ '%.0f' % g.gap_pct }}%</span>{% else %}<span class="chip" style="margin:0">No skills detected</span>{% endif %}
+      </a>
+    {% else %}<p class="muted mb-0">Skill-gap analyses are created together with each ATS evaluation.</p>{% endfor %}
+  </div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ring, bar, chip, csrf %}
+{% block title %}Interview report{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><div class="eyebrow">Interview completion report</div><h1>{{ sess.job_role }}</h1>
+    <p>{{ sess.interview_type|title }} · {{ sess.difficulty|title }} · completed {{ sess.completed_at|dt }} UTC. All figures are calculated from the answers you actually submitted.</p></div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-dark" href="{{ url_for('interview.index') }}">New interview</a>
+    <a class="btn btn-dark" href="{{ url_for('career.index') }}">Learning plan →</a>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-4"><div class="card-dark text-center">
+    <div class="card-title-row"><h2 class="h6 mb-0">Average score</h2><span class="chip dark" style="background:#3a3b42;margin:0">{{ '%.0f' % r.percentage }}%</span></div>
+    {{ ring(r.avg_score, '/ 10', 180, 10) }}
+    <div class="row g-2 mt-3 text-start">
+      <div class="col-6"><div class="stat"><span class="num fs-3">{{ r.answered }}</span><span class="lbl">answered</span></div></div>
+      <div class="col-6"><div class="stat"><span class="num fs-3">{{ r.total_questions }}</span><span class="lbl">total questions</span></div></div>
+    </div>
+  </div></div>
+
+  <div class="col-lg-4"><div class="card-glass">
+    <div class="card-title-row"><h2>Score per question</h2></div>
+    <div class="mini-chart"><canvas aria-label="Score per answered question"
+      data-chart='{{ {"type": "bar", "labels": r.per_question|map(attribute="topic")|map("default", "General", true)|list, "values": r.per_question|map(attribute="score")|list, "max": 10}|tojson }}'></canvas></div>
+  </div></div>
+
+  <div class="col-lg-4"><div class="card-glass">
+    <div class="card-title-row"><h2>Rubric averages</h2></div>
+    {% set rubric_labels = {'relevance': 'Relevance', 'correctness': 'Correctness', 'completeness': 'Completeness', 'clarity': 'Clarity', 'examples': 'Examples'} %}
+    {% for key, label in rubric_labels.items() %}
+      {{ bar(r.rubric_avg.get(key, 0) * 10, label, '%') }}
+    {% endfor %}
+  </div></div>
+</div>
+
+<div class="row g-3 mt-1">
+  <div class="col-md-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Strongest areas</h2></div>
+    {% for s in r.strongest %}<div class="row-item"><div class="grow t">{{ s.topic or 'General' }}</div><span class="score-pill">{{ s.avg }}/10</span></div>
+    {% else %}<p class="muted mb-0">No topic averaged 7/10 or more yet. Keep practising.</p>{% endfor %}
+  </div></div>
+  <div class="col-md-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Weakest areas</h2></div>
+    {% for s in r.weakest %}<div class="row-item"><div class="grow t">{{ s.topic or 'General' }}</div><span class="chip miss" style="margin:0">{{ s.avg }}/10</span></div>
+    {% else %}<p class="muted mb-0">No weak topics. Every topic averaged 7/10 or more.</p>{% endfor %}
+  </div></div>
+
+  <div class="col-md-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Frequently missing concepts</h2></div>
+    {% for m in r.frequent_missing %}{{ chip(m.concept ~ ' ×' ~ m.count, 'miss') }}{% else %}<p class="muted mb-0">No recurring gaps found.</p>{% endfor %}
+  </div></div>
+  <div class="col-md-6"><div class="card-glass">
+    <div class="card-title-row"><h2>Practice recommendations</h2></div>
+    <ul class="list-clean small mb-0">{% for rec in r.recommendations %}<li>{{ rec }}</li>{% endfor %}</ul>
+  </div></div>
+
+  <div class="col-12"><div class="card-glass">
+    <div class="card-title-row"><h2>Question review</h2></div>
+    {% for q in sess.questions %}
+      <div class="row-item">
+        <span class="q-dot {{ 'done' if q.answer }}" aria-hidden="true">{{ q.position }}</span>
+        <div class="grow"><div class="t">{{ q.text }}</div><div class="s">{{ q.qtype|title }} · {{ q.topic or 'General' }}</div></div>
+        {% if q.answer and q.answer.evaluation %}
+          <span class="score-pill">{{ q.answer.evaluation.score|score }}/10</span>
+          <a class="btn btn-sm btn-outline-dark" href="{{ url_for('interview.feedback', session_id=sess.id, position=q.position) }}">Feedback</a>
+        {% else %}<span class="chip" style="margin:0">Skipped</span>{% endif %}
+      </div>
+    {% endfor %}
+    <p class="form-hint mt-2 mb-0">Local-mode scores are approximate. Each answer's feedback page states which engine produced it.</p>
+  </div></div>
+</div>
+
+<form class="mt-3" method="post" action="{{ url_for('interview.delete', session_id=sess.id) }}" data-confirm="Delete this interview report permanently?">
+  {{ csrf() }}<button class="btn btn-danger-soft btn-sm" type="submit">Delete this interview</button>
+</form>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Question {{ q.position }} of {{ total }}{% endblock %}
+{% block content %}
+{% set pct = (done / total * 100) if total else 0 %}
+<div class="iv">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Mock interview · {{ sess.interview_type|itype }} · {{ sess.difficulty|title }}</div>
+      <h1>{{ sess.job_role }}</h1>
+    </div>
+    <div class="iv-progress">
+      <div class="d-flex justify-content-between small mb-1"><span>Question <b>{{ q.position }}</b> of {{ total }}</span><span>{{ done }} answered</span></div>
+      <div class="bar" role="progressbar" aria-valuenow="{{ done }}" aria-valuemin="0" aria-valuemax="{{ total }}" aria-label="Interview progress"><span style="width:0" data-value="{{ pct }}"></span></div>
+    </div>
+  </div>
+
+  <div class="iv-grid">
+    <div class="iv-main">
+      <section class="q-card" aria-labelledby="qtext">
+        <div class="q-meta">
+          <span class="q-num">Question {{ q.position }}</span>
+          {% if q.topic %}<span class="chip" style="background:var(--yellow);border-color:transparent">{{ q.topic }}</span>{% endif %}
+          <span class="chip dark" style="background:#3a3b42">{{ q.difficulty|title }}</span>
+          <span class="chip dark" style="background:#3a3b42">{{ 'Written answer' if q.is_written else 'Multiple choice' }}</span>
+        </div>
+        <h2 class="q-text" id="qtext">{{ q.text|code }}</h2>
+      </section>
+
+      {% set nav %}
+        <div class="grp">
+          {% if q.position > 1 %}<a class="btn btn-outline-dark" href="{{ url_for('interview.take', session_id=sess.id, q=q.position - 1) }}">← Previous</a>{% endif %}
+          {% if q.position < total %}<a class="btn btn-outline-dark" href="{{ url_for('interview.take', session_id=sess.id, q=q.position + 1) }}" title="Skip for now. You can come back to this question; skipped questions earn no marks.">Skip →</a>{% endif %}
+        </div>
+      {% endset %}
+
+      {% if q.is_written %}
+      <form method="post" action="{{ url_for('interview.answer', session_id=sess.id, position=q.position) }}"
+            data-written-form data-loading="Evaluating your answer… this can take a few seconds">
+        {{ csrf() }}
+        <input type="hidden" name="input_method" value="typed" data-input-method>
+        <div class="answer-card">
+          <label for="answerBox" class="form-label fw-semibold">Your answer</label>
+          <textarea id="answerBox" name="answer" class="form-control answer-box" rows="8" maxlength="3000" required
+                    placeholder="Type your answer here, or press “Speak your answer” and talk. You can edit the text before submitting."
+                    data-answer-box data-counter="#wordCount"></textarea>
+          <div class="answer-tools">
+            <button type="button" class="btn btn-mic" data-mic-btn aria-pressed="false">
+              <span class="mic-dot" aria-hidden="true"></span><span class="mic-icon" aria-hidden="true">🎤</span>
+              <span data-mic-label>Speak your answer</span>
+            </button>
+            <span class="mic-status" role="status" aria-live="polite" data-mic-status></span>
+            <span class="word-count ms-auto"><span id="wordCount">0 words</span> · max 3000 characters</span>
+          </div>
+          <p class="form-hint mt-2 mb-0">Your answer is evaluated for <b>relevance</b>, <b>completeness</b> and <b>communication</b>. The microphone only listens while you are speaking and uses your browser’s speech recognition (Chrome or Edge); nothing is recorded or stored except the text you submit.</p>
+        </div>
+        <div class="iv-actions">
+          {{ nav }}
+          <button class="btn btn-dark btn-lg" type="submit" data-submit-answer>Submit answer</button>
+        </div>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('interview.answer', session_id=sess.id, position=q.position) }}"
+            data-choice-form data-loading="Checking your answer…">
+        {{ csrf() }}
+        <fieldset class="opts">
+          <legend class="visually-hidden">Choose one answer for question {{ q.position }}</legend>
+          {% for opt in q.options %}
+          <label class="opt">
+            <input type="radio" name="choice" value="{{ loop.index0 }}" required>
+            <span class="opt-body">
+              <span class="opt-key" aria-hidden="true">{{ letters[loop.index0] }}</span>
+              <span class="opt-text">{{ opt|code }}</span>
+              <span class="opt-tag sel-only">Selected</span>
+            </span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        <p class="form-hint mt-2 mb-0">Select one option, then press Submit answer. You cannot change an answer after submitting it.</p>
+        <div class="iv-actions">
+          {{ nav }}
+          <button class="btn btn-dark btn-lg" type="submit" data-submit-choice>Submit answer</button>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+
+    <aside class="iv-side" aria-label="Interview navigation">
+      <div class="card-glass tight">
+        <div class="card-title-row"><h2 class="h6 mb-0">Questions</h2><span class="pill-label">{{ done }}/{{ total }}</span></div>
+        <div class="q-dots" role="navigation" aria-label="Question navigation">
+          {% for item in sess.questions %}
+            {% set res = results.get(item.position) %}
+            <a class="q-dot {{ 'ok' if res is sameas true }} {{ 'no' if res is sameas false }} {{ 'current' if item.position == q.position }}"
+               href="{{ url_for('interview.take', session_id=sess.id, q=item.position) }}"
+               aria-label="Question {{ item.position }}{{ ' (written)' if item.is_written }}{{ ', answered correctly' if res is sameas true }}{{ ', answered incorrectly' if res is sameas false }}{{ ', not answered' if res is none }}"
+               {% if item.position == q.position %}aria-current="step"{% endif %}>{{ item.position }}</a>
+          {% endfor %}
+        </div>
+        <div class="q-legend"><span>Green = correct / good answer</span><span>Red = incorrect / weak answer</span><span>White = not answered</span></div>
+      </div>
+
+      <div class="card-dark">
+        <h2 class="h6">Leave or finish</h2>
+        <p class="muted small mb-3">Your progress is saved after every answer. Skipped questions earn no marks{% if done < total %} ({{ total - done }} unanswered now){% endif %}.</p>
+        <a class="btn btn-outline-light w-100 mb-2" href="{{ url_for('interview.index') }}">Save &amp; exit</a>
+        <form method="post" action="{{ url_for('interview.finish', session_id=sess.id) }}"
+              {% if done < total %}data-confirm="You still have {{ total - done }} unanswered question(s). They will earn no marks. Finish the interview now?"{% else %}data-confirm="Finish the interview and see your report?"{% endif %}>
+          {{ csrf() }}<button class="btn btn-yellow w-100" type="submit" {{ 'disabled' if done == 0 }}>Finish interview</button>
+        </form>
+        {% if done == 0 %}<div class="small muted mt-2">Answer at least one question to finish.</div>{% endif %}
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}

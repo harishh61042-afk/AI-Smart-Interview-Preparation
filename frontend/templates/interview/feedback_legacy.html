@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ring, chip, csrf %}
+{% block title %}Answer feedback{% endblock %}
+{% block content %}
+{% set rubric = [('Relevance', ev.relevance, '25%'), ('Correctness', ev.correctness, '30%'), ('Completeness', ev.completeness, '20%'),
+                 ('Clarity', ev.clarity, '15%'), ('Examples', ev.examples, '10%')] %}
+<div class="page-head">
+  <div><div class="eyebrow">Answer feedback · Question {{ q.position }} of {{ sess.questions|length }}</div><h1>{{ sess.job_role }}</h1></div>
+  <a class="btn btn-outline-dark" href="{{ url_for('interview.take', session_id=sess.id, q=q.position) }}">← Back to question</a>
+</div>
+
+{% if ev.mode == 'local' %}
+<div class="note mb-3"><b>Approximate local evaluation.</b> This score comes from a built-in keyword and rubric engine. It is useful practice feedback, but it is not equivalent to a human interviewer's judgement.</div>
+{% else %}
+<div class="note mb-3">Feedback generated with <b>{{ ev.mode|title }}</b>. The final score is recalculated on the server using the rubric weights.</div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-lg-4">
+    <div class="card-dark text-center">
+      <div class="card-title-row"><h2 class="h6 mb-0">Answer score</h2></div>
+      {{ ring(ev.score, '/ 10', 170, 10) }}
+      <div class="text-start mt-4">
+        {% for name, val, w in rubric %}
+          <div class="rubric-row"><span>{{ name }} <span class="muted">{{ w }}</span></span><div class="bar"><span style="width:0" data-value="{{ val * 10 }}"></span></div><b>{{ '%.1f' % val }}</b></div>
+        {% endfor %}
+      </div>
+      {% if q.qtype in ['hr', 'behavioral'] %}<p class="muted small mb-0">HR / behavioural questions use adjusted weights that value structure and examples over exact facts.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card-glass mb-3">
+      <div class="eyebrow mb-1">Question · {{ q.qtype|title }} · {{ q.difficulty|title }}{% if q.topic %} · {{ q.topic }}{% endif %}</div>
+      <p class="fw-medium">{{ q.text }}</p>
+      <div class="eyebrow mb-1">Your answer</div>
+      <p class="mb-0" style="white-space:pre-wrap">{{ q.answer.text }}</p>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6"><div class="card-glass tight"><h3>Strengths</h3>
+        <ul class="list-clean small">{% for s in ev.strengths %}<li>{{ s }}</li>{% endfor %}</ul></div></div>
+      <div class="col-md-6"><div class="card-glass tight"><h3>Weaknesses</h3>
+        <ul class="list-clean bad small">{% for s in ev.weaknesses %}<li>{{ s }}</li>{% endfor %}</ul></div></div>
+      <div class="col-md-6"><div class="card-glass tight"><h3>Missing concepts</h3>
+        {% for c in ev.missing_concepts %}{{ chip(c, 'miss') }}{% else %}<p class="muted small mb-0">No key concepts were missed.</p>{% endfor %}</div></div>
+      <div class="col-md-6"><div class="card-glass tight"><h3>Topics to revise</h3>
+        {% for c in ev.topics_to_revise %}{{ chip(c, 'rel') }}{% else %}<p class="muted small mb-0">Nothing urgent. Keep practising.</p>{% endfor %}</div></div>
+      <div class="col-12"><div class="card-glass tight"><h3>How to improve</h3>
+        <ul class="list-clean small mb-0">{% for s in ev.suggestions %}<li>{{ s }}</li>{% endfor %}</ul></div></div>
+      {% if ev.sample_answer %}
+      <div class="col-12"><div class="card-glass tight">
+        <div class="card-title-row"><h3>Sample improved answer</h3>
+          <button type="button" class="btn btn-sm btn-outline-dark copy-btn" data-copy="{{ ev.sample_answer }}">Copy</button></div>
+        <div class="sample">{{ ev.sample_answer }}</div>
+        <p class="form-hint mb-0">Use it as a guide for structure and key ideas; answer in your own words and from your own experience.</p></div></div>
+      {% endif %}
+      {% if ev.follow_ups %}
+      <div class="col-12"><div class="card-glass tight"><h3>Possible follow-up questions</h3>
+        <ul class="list-clean small mb-0">{% for f in ev.follow_ups %}<li>{{ f }}</li>{% endfor %}</ul></div></div>
+      {% endif %}
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      {% if nxt %}
+        <a class="btn btn-dark btn-lg" href="{{ url_for('interview.take', session_id=sess.id, q=nxt.position) }}">Next question →</a>
+      {% else %}
+        <form method="post" action="{{ url_for('interview.finish', session_id=sess.id) }}">{{ csrf() }}<button class="btn btn-yellow btn-lg" type="submit">Finish &amp; see report</button></form>
+      {% endif %}
+      {% if nxt %}
+        <form method="post" action="{{ url_for('interview.finish', session_id=sess.id) }}" data-confirm="Finish now? Unanswered questions will not count towards your report.">{{ csrf() }}<button class="btn btn-outline-dark btn-lg" type="submit">Finish early</button></form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

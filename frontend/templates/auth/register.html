@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Create account{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <div class="card-glass">
+    <h1 class="h3">Create your account</h1>
+    <p class="muted">Free. Your resumes and results stay private to you.</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.name, autocomplete='name', autofocus=true) }}
+      {{ field(form.email, autocomplete='email') }}
+      {{ field(form.password, hint='At least 8 characters, with a letter and a number.', autocomplete='new-password') }}
+      {{ field(form.confirm, autocomplete='new-password') }}
+      <button class="btn btn-dark w-100 btn-lg" type="submit">Create account</button>
+    </form>
+    <p class="text-center mt-3 mb-0 small">Already registered? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+  </div>
+</div>
+{% endblock %}

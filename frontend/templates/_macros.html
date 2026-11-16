@@ -1,0 +1,49 @@
+{# Reusable template components #}
+{% macro field(f, hint='', cls='') %}
+<div class="mb-3">
+  <label for="{{ f.id }}" class="form-label">{{ f.label.text }}</label>
+  {% if f.type == 'SelectField' %}
+    {{ f(class='form-select ' ~ ('is-invalid' if f.errors else ''), **kwargs) }}
+  {% else %}
+    {{ f(class='form-control ' ~ cls ~ ' ' ~ ('is-invalid' if f.errors else ''), **kwargs) }}
+  {% endif %}
+  {% for e in f.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+  {% if hint %}<div class="form-hint">{{ hint }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro ring(value, label='/ 100', size=150, max=100) %}
+  {% set r = size / 2 - 10 %}
+  {% set c = 2 * 3.14159265 * r %}
+  {% set pct = ((value or 0) / max) %}
+  <div class="ring" style="width:{{ size }}px;height:{{ size }}px" role="img" aria-label="{{ value }} {{ label }}">
+    <svg width="{{ size }}" height="{{ size }}" viewBox="0 0 {{ size }} {{ size }}">
+      <circle class="track" cx="{{ size/2 }}" cy="{{ size/2 }}" r="{{ r }}" fill="none" stroke-width="12"/>
+      <circle class="fill" cx="{{ size/2 }}" cy="{{ size/2 }}" r="{{ r }}" fill="none" stroke-width="12"
+              stroke-dasharray="{{ c }}" stroke-dashoffset="{{ c }}" data-offset="{{ c * (1 - pct) }}"/>
+    </svg>
+    <div class="center"><b>{{ '%.0f' % value if max == 100 else '%.1f' % value }}</b><small>{{ label }}</small></div>
+  </div>
+{% endmacro %}
+
+{% macro bar(value, label, extra='') %}
+<div class="bar-row">
+  <div class="top"><span>{{ label }}</span><b>{{ '%.0f' % value }}{{ extra }}</b></div>
+  <div class="bar" role="progressbar" aria-valuenow="{{ '%.0f' % value }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ label }}"><span style="width:0" data-value="{{ value }}"></span></div>
+</div>
+{% endmacro %}
+
+{% macro chip(text, kind='') %}<span class="chip {{ kind }}">{{ text }}</span>{% endmacro %}
+
+{% macro priority(p) %}{% if p %}<span class="badge-pri {{ p }}">{{ p }}</span>{% endif %}{% endmacro %}
+
+{% macro empty(icon, title, text, href='', link_text='') %}
+<div class="empty">
+  <div class="icon">{{ icon }}</div>
+  <h2 class="h5">{{ title }}</h2>
+  <p>{{ text }}</p>
+  {% if href %}<a class="btn btn-dark" href="{{ href }}">{{ link_text }}</a>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}

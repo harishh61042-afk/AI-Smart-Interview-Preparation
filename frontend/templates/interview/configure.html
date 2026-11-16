@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, empty, csrf %}
+{% block title %}Mock interview{% endblock %}
+{% block content %}
+<div class="iv">
+  <div class="page-head">
+    <div><div class="eyebrow">Step 6 · Mock interview</div><h1>Set up your interview</h1>
+      <p>A mock interview of at least {{ min_q }} questions that mixes multiple-choice questions with written answers (HR and behavioural questions are mostly written). Type your answer or speak it with the microphone button and get instant feedback on relevance, completeness and communication. Questions follow your target role, difficulty and, when available, your resume and skill gaps.</p></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7">
+      <div class="card-glass">
+        {% if not has_resume %}<div class="note mb-3">You have not uploaded a resume yet, so questions will follow the role only. <a href="{{ url_for('resume.upload') }}">Upload one</a> to personalise them.</div>
+        {% elif not has_eval %}<div class="note mb-3">Run an ATS &amp; skill-gap analysis first and your interview will target the skills you are missing. <a href="{{ url_for('resume.upload') }}">Open resumes</a>.</div>{% endif %}
+
+        <form method="post" data-loading="Preparing your questions…" novalidate>
+          {{ form.hidden_tag() }}
+          <div class="mb-3">
+            <label for="{{ form.job_role.id }}" class="form-label">{{ form.job_role.label.text }}</label>
+            {{ form.job_role(class='form-control' ~ (' is-invalid' if form.job_role.errors else ''), list='roleList', placeholder='e.g. Data Analyst', autocomplete='off') }}
+            <datalist id="roleList">{% for role in role_suggestions %}<option value="{{ role }}">{% endfor %}</datalist>
+            {% for e in form.job_role.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            <div class="form-hint">Pick a suggestion or type any role. Prefilled from your latest analysis or profile.</div>
+          </div>
+          <div class="row">
+            <div class="col-md-6">{{ field(form.difficulty) }}</div>
+            <div class="col-md-6">{{ field(form.num_questions, hint='Between ' ~ min_q ~ ' and ' ~ max_q ~ ' questions (default 10).', min=min_q, max=max_q) }}</div>
+            <div class="col-md-6">{{ field(form.interview_type) }}</div>
+            <div class="col-12">{{ field(form.answer_format, hint='Smart mix: HR interviews are about half written answers, mixed interviews about 30 %, technical about 20 %.') }}</div>
+            <div class="col-md-6">{{ field(form.resume_id) }}</div>
+          </div>
+          <div class="mb-3">
+            <label for="{{ form.topics.id }}" class="form-label">{{ form.topics.label.text }}</label>
+            {{ form.topics(class='form-control' ~ (' is-invalid' if form.topics.errors else ''), placeholder='e.g. SQL, Excel, Statistics') }}
+            {% for e in form.topics.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+            <div class="mt-2">
+              {% for t in ['Python', 'SQL', 'Excel', 'Statistics', 'Data Structures', 'OOP', 'JavaScript', 'REST API', 'Git'] %}
+                <button type="button" class="chip" data-fill="#{{ form.topics.id }}" data-value="{{ t }}">+ {{ t }}</button>
+              {% endfor %}
+            </div>
+            <div class="form-hint">Leave blank to let the system choose topics from the role, your resume and skill gaps.</div>
+          </div>
+          <button class="btn btn-dark btn-lg w-100" type="submit">Start interview</button>
+        </form>
+        <p class="form-hint mt-3 mb-0">{{ ai_status.label }}. {{ ai_status.detail }}</p>
+      </div>
+    </div>
+
+    <div class="col-lg-5">
+      <div class="card-glass">
+        <div class="card-title-row"><h2>Recent interviews</h2><span class="pill-label">{{ sessions|length }}</span></div>
+        {% for s in sessions %}
+          <div class="row-item">
+            <div class="grow"><div class="t">{{ s.job_role }}{% if not s.is_mcq %} <span class="chip" style="margin:0 0 0 4px">Old text format</span>{% endif %}</div>
+              <div class="s">{{ s.interview_type|itype }} · {{ s.difficulty|title }} · {{ s.created_at|d }} · {{ s.answered_count }}/{{ s.num_questions }} answered</div></div>
+            {% if s.status == 'completed' %}
+              <span class="score-pill">{% if s.is_mcq and s.score_pct is not none %}{{ '%.0f' % s.score_pct }}%{% else %}{{ s.avg_score|score }}/10{% endif %}</span>
+              <a class="btn btn-sm btn-outline-dark" href="{{ url_for('interview.report', session_id=s.id) }}">Report</a>
+            {% elif s.is_mcq %}
+              <a class="btn btn-sm btn-yellow" href="{{ url_for('interview.take', session_id=s.id) }}">Continue</a>
+            {% elif s.answered_count %}
+              <form method="post" action="{{ url_for('interview.finish', session_id=s.id) }}">{{ csrf() }}<button class="btn btn-sm btn-outline-dark" type="submit">Finish &amp; report</button></form>
+            {% endif %}
+            <form method="post" action="{{ url_for('interview.delete', session_id=s.id) }}" data-confirm="Delete this interview and its answers?">
+              {{ csrf() }}<button class="btn btn-sm btn-danger-soft" type="submit" aria-label="Delete interview {{ s.id }}">✕</button></form>
+          </div>
+        {% else %}
+          {{ empty('🎤', 'No interviews yet', 'Start your first mock interview with the form on the left.') }}
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

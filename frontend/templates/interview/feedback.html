@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, ring, chip %}
+{% block title %}Result · Question {{ q.position }}{% endblock %}
+{% block content %}
+{% set ok = ans.is_correct %}
+{% set picked = ans.selected_index %}
+{% set right = q.correct_index %}
+{% set written = q.is_written %}
+{% set pct = (done / total * 100) if total else 0 %}
+<div class="iv">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Answer feedback · Question {{ q.position }} of {{ total }}</div>
+      <h1>{{ sess.job_role }}</h1>
+    </div>
+    <div class="iv-progress">
+      <div class="d-flex justify-content-between small mb-1"><span><b>{{ done }}</b> of {{ total }} answered</span><span>{{ correct_so_far }} correct / good so far</span></div>
+      <div class="bar" role="progressbar" aria-valuenow="{{ done }}" aria-valuemin="0" aria-valuemax="{{ total }}" aria-label="Interview progress"><span style="width:0" data-value="{{ pct }}"></span></div>
+    </div>
+  </div>
+
+  <div class="iv-grid">
+    <div class="iv-main">
+      {% if written %}
+      {% set good = ev.score >= 6 %}
+      <div class="verdict {{ 'ok' if good else 'no' }}" role="status">
+        <span class="big" aria-hidden="true">{{ '✓' if good else '!' }}</span>
+        <div><b>{{ 'Strong answer' if ev.score >= 8 else 'Good answer' if good else 'Needs improvement' if ev.score >= 4 else 'Weak answer' }} · {{ '%.1f' % ev.score }} / 10</b>
+          Your written answer earned {{ '%.1f' % (ev.score / 10) }} of 1 mark.</div>
+      </div>
+      {% else %}
+      <div class="verdict {{ 'ok' if ok else 'no' }}" role="status">
+        <span class="big" aria-hidden="true">{{ '✓' if ok else '✗' }}</span>
+        <div>
+          <b>{{ 'Correct!' if ok else 'Incorrect' }}</b>
+          {% if ok %}You chose {{ letters[picked] }}, the right answer.
+          {% else %}You chose {{ letters[picked] }}. The correct answer is {{ letters[right] }}.{% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <section class="q-card" aria-labelledby="qtext">
+        <div class="q-meta">
+          <span class="q-num">Question {{ q.position }}</span>
+          {% if q.topic %}<span class="chip" style="background:var(--yellow);border-color:transparent">{{ q.topic }}</span>{% endif %}
+          <span class="chip dark" style="background:#3a3b42">{{ q.difficulty|title }}</span>
+          <span class="chip dark" style="background:#3a3b42">{{ 'Written answer' if written else 'Multiple choice' }}</span>
+        </div>
+        <h2 class="q-text" id="qtext">{{ q.text|code }}</h2>
+      </section>
+
+      {% if written %}
+      {% set rubric = [('Relevance', ev.relevance, 'Does it answer the question asked?'), ('Completeness', ev.completeness, 'Key points and an example covered?'),
+                       ('Communication', ev.communication, 'Clear, structured and easy to follow?')] %}
+      <div class="card-glass">
+        <div class="card-title-row"><h2 class="h6 mb-0">Your answer</h2>{% if ans.input_method == 'voice' %}<span class="chip" style="margin:0">🎤 Spoken</span>{% endif %}</div>
+        <p class="mb-0" style="white-space:pre-wrap">{{ ans.text }}</p>
+      </div>
+
+      {% if ev.mode == 'local' %}
+      <div class="note"><b>Approximate local evaluation.</b> This feedback comes from the built-in rubric (key points, length, structure). Set an AI provider in <code>.env</code> for richer feedback. It is practice feedback, not a human interviewer's judgement.</div>
+      {% else %}
+      <div class="note">Feedback generated with <b>{{ ev.mode|title }}</b>. The final score is calculated on the server from the three criteria below.</div>
+      {% endif %}
+
+      <div class="card-glass">
+        <div class="card-title-row"><h2>Feedback on your answer</h2></div>
+        <div class="row g-3 align-items-center">
+          <div class="col-md-4 text-center">{{ ring(ev.score, '/ 10', 140, 10) }}</div>
+          <div class="col-md-8">
+            {% for name, val, hint in rubric %}
+              <div class="rubric-row"><span title="{{ hint }}">{{ name }}</span><div class="bar" role="progressbar" aria-valuenow="{{ '%.0f' % ((val or 0) * 10) }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ name }}"><span style="width:0" data-value="{{ (val or 0) * 10 }}"></span></div><b>{{ '%.1f' % (val or 0) }}</b></div>
+            {% endfor %}
+            <p class="form-hint mb-0">Score = relevance 35 % + completeness 35 % + communication 30 %.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-md-6"><div class="card-glass tight"><h3 class="h6">Strengths</h3>
+          <ul class="list-clean small mb-0">{% for x in ev.strengths %}<li>{{ x }}</li>{% else %}<li>No standout strength yet.</li>{% endfor %}</ul></div></div>
+        <div class="col-md-6"><div class="card-glass tight"><h3 class="h6">Weaknesses</h3>
+          <ul class="list-clean bad small mb-0">{% for x in ev.weaknesses %}<li>{{ x }}</li>{% else %}<li>No major weakness found.</li>{% endfor %}</ul></div></div>
+        <div class="col-12"><div class="card-glass tight"><h3 class="h6">How to improve</h3>
+          <ul class="list-clean small mb-0">{% for x in ev.suggestions %}<li>{{ x }}</li>{% else %}<li>Keep practising and add a short real example.</li>{% endfor %}</ul>
+          {% if ev.missing_concepts %}<div class="mt-2"><span class="small muted">Points to cover:</span> {% for c in ev.missing_concepts %}{{ chip(c, 'miss') }}{% endfor %}</div>{% endif %}</div></div>
+        {% if ev.sample_answer %}
+        <div class="col-12"><div class="card-glass tight">
+          <div class="card-title-row"><h3 class="h6 mb-0">Sample answer (guide)</h3>
+            <button type="button" class="btn btn-sm btn-outline-dark copy-btn" data-copy="{{ ev.sample_answer }}">Copy</button></div>
+          <div class="sample">{{ ev.sample_answer }}</div>
+          <p class="form-hint mb-0">Use it for structure and key ideas, but answer in your own words from your own experience.</p></div></div>
+        {% endif %}
+        {% if ev.follow_ups %}
+        <div class="col-12"><div class="card-glass tight"><h3 class="h6">Possible follow-up question</h3>
+          <ul class="list-clean small mb-0">{% for x in ev.follow_ups %}<li>{{ x }}</li>{% endfor %}</ul></div></div>
+        {% endif %}
+      </div>
+      {% else %}
+      <div class="opts" role="list" aria-label="Answer options">
+        {% for opt in q.options %}
+        {% set is_right = loop.index0 == right %}
+        {% set is_picked = loop.index0 == picked %}
+        <div class="opt opt-static {{ 'is-correct' if is_right }} {{ 'is-wrong' if is_picked and not is_right }}" role="listitem">
+          <span class="opt-body">
+            <span class="opt-key" aria-hidden="true">{{ letters[loop.index0] }}</span>
+            <span class="opt-text">{{ opt|code }}</span>
+            {% if is_right %}<span class="opt-tag t-correct">{{ 'Your answer · Correct' if is_picked else 'Correct answer' }}</span>
+            {% elif is_picked %}<span class="opt-tag t-wrong">Your answer</span>{% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="explain">
+        <h3>Why this is the answer</h3>
+        <p class="mb-0">{{ (q.explanation or 'No explanation is stored for this question.')|code }}</p>
+        {% if not ok %}<p class="mt-2 mb-0"><b>Topic to revise:</b> <span class="chip miss" style="margin:0">{{ q.topic or 'General' }}</span></p>
+        {% elif q.topic %}<p class="mt-2 mb-0 small muted">Topic: {{ q.topic }}</p>{% endif %}
+      </div>
+      {% endif %}
+
+      <div class="iv-actions">
+        <div class="grp">
+          {% if q.position > 1 %}<a class="btn btn-outline-dark" href="{{ url_for('interview.take', session_id=sess.id, q=q.position - 1) }}">← Previous</a>{% endif %}
+        </div>
+        <div class="grp">
+          {% if q.position < total %}
+            <a class="btn btn-dark btn-lg" href="{{ url_for('interview.take', session_id=sess.id, q=q.position + 1) }}">Next question →</a>
+          {% else %}
+            <form method="post" action="{{ url_for('interview.finish', session_id=sess.id) }}"
+                  {% if done < total %}data-confirm="You still have {{ total - done }} unanswered question(s). They will earn no marks. Finish the interview now?"{% else %}data-confirm="Finish the interview and see your report?"{% endif %}>
+              {{ csrf() }}<button class="btn btn-yellow btn-lg" type="submit">Finish &amp; see report</button></form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <aside class="iv-side" aria-label="Interview navigation">
+      <div class="card-glass tight">
+        <div class="card-title-row"><h2 class="h6 mb-0">Questions</h2><span class="pill-label">{{ done }}/{{ total }}</span></div>
+        <div class="q-dots" role="navigation" aria-label="Question navigation">
+          {% for item in sess.questions %}
+            {% set res = results.get(item.position) %}
+            <a class="q-dot {{ 'ok' if res is sameas true }} {{ 'no' if res is sameas false }} {{ 'current' if item.position == q.position }}"
+               href="{{ url_for('interview.take', session_id=sess.id, q=item.position) }}"
+               aria-label="Question {{ item.position }}{{ ', answered correctly' if res is sameas true }}{{ ', answered incorrectly' if res is sameas false }}{{ ', not answered' if res is none }}"
+               {% if item.position == q.position %}aria-current="step"{% endif %}>{{ item.position }}</a>
+          {% endfor %}
+        </div>
+        <div class="q-legend"><span>Green = correct / good answer</span><span>Red = incorrect / weak answer</span><span>White = not answered</span></div>
+      </div>
+      <div class="card-dark">
+        <h2 class="h6">Leave or finish</h2>
+        <a class="btn btn-outline-light w-100 mb-2" href="{{ url_for('interview.index') }}">Save &amp; exit</a>
+        {% if q.position < total %}
+        <form method="post" action="{{ url_for('interview.finish', session_id=sess.id) }}"
+              {% if done < total %}data-confirm="You still have {{ total - done }} unanswered question(s). They will earn no marks. Finish the interview now?"{% else %}data-confirm="Finish the interview and see your report?"{% endif %}>
+          {{ csrf() }}<button class="btn btn-yellow w-100" type="submit">Finish interview</button></form>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}
