@@ -2,10 +2,12 @@
 import logging
 import os
 import re
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from flask import Flask, flash, redirect, render_template, request, url_for
+from flask import Flask, abort, flash, redirect, render_template, request, url_for
 from markupsafe import Markup, escape
+from urllib.parse import urlsplit
 
 from config import FRONTEND_DIR, Config
 from .extensions import csrf, db, limiter, login_manager
@@ -17,6 +19,17 @@ def create_app(config_object=Config):
     app = Flask(__name__, template_folder=os.path.join(FRONTEND_DIR, "templates"),
                 static_folder=os.path.join(FRONTEND_DIR, "static"), static_url_path="/static")
     app.config.from_object(config_object)
+
+    @app.before_request
+    def enforce_configured_hosts():
+        # Flask 3.1+ enforces TRUSTED_HOSTS itself; this keeps the same guard on Flask 3.0.
+        trusted = app.config.get("TRUSTED_HOSTS")
+        if trusted:
+            if isinstance(trusted, str):
+                trusted = [item.strip() for item in trusted.split(",") if item.strip()]
+            host = urlsplit("//" + request.host).hostname
+            if not host or host.lower() not in {item.strip().lower() for item in trusted}:
+                abort(400)
 
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
@@ -31,10 +44,11 @@ def create_app(config_object=Config):
     from .career.routes import bp as career_bp
     from .dashboard.routes import bp as dashboard_bp
     from .interview.routes import bp as interview_bp
+    from .jobs.routes import bp as jobs_bp
     from .resume.routes import bp as resume_bp
     from .skills.routes import bp as skills_bp
 
-    for bp in (dashboard_bp, auth_bp, resume_bp, skills_bp, interview_bp, career_bp):
+    for bp in (dashboard_bp, auth_bp, resume_bp, skills_bp, interview_bp, career_bp, jobs_bp):
         app.register_blueprint(bp)
 
     _register_error_handlers(app)
@@ -55,6 +69,10 @@ def _configure_logging(app):
 
 
 def _register_error_handlers(app):
+    @app.errorhandler(400)
+    def bad_request(_e):
+        return render_template("errors/400.html"), 400
+
     @app.errorhandler(403)
     def forbidden(_e):
         return render_template("errors/403.html"), 403
@@ -83,7 +101,7 @@ def _register_template_helpers(app):
 
     @app.context_processor
     def inject_globals():
-        return {"ai_status": get_ai_status()}
+        return {"ai_status": get_ai_status(), "now_year": datetime.now().year}
 
     @app.template_filter("dt")
     def format_dt(value):

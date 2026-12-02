@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}Resume builder{% endblock %}
+{% block content %}
+<section class="page-head"><div><div class="eyebrow">Resume tools</div><h1>Resume builder</h1><p>Create an editable resume draft from scratch or start with information extracted from one of your resumes. Your uploaded original is unchanged.</p></div></section>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <form method="post" class="card-glass" id="resumeBuilderForm">
+      {{ form.hidden_tag() }}
+      <div class="mb-3">{{ form.title.label(class="form-label") }}{{ form.title(class="form-control", maxlength="120") }}{% for e in form.title.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+      {% for field, label, hint in [
+        ('summary','Professional summary','A concise summary of your experience and goals.'),
+        ('skills','Skills','Use one skill or skill group per line.'),('education','Education','Degree, institution and dates.'),
+        ('experience','Experience','Role, organization, dates and impact.'),('projects','Projects','Project context, tools and measurable outcomes.'),
+        ('certifications','Certifications','Relevant credentials.'),('achievements','Achievements','Awards and measurable accomplishments.'),
+        ('portfolio','Portfolio links','GitHub, LinkedIn or personal website.') ] %}
+        <div class="mb-3"><label class="form-label" for="{{ field }}">{{ label }}</label>{{ form[field](class="form-control", rows=3, placeholder=hint, **{'data-preview': field}) }}{% for e in form[field].errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+      {% endfor %}
+      <button class="btn btn-dark" type="submit">{{ 'Save new version' if draft else 'Create draft' }}</button>
+    </form>
+  </div>
+  <aside class="col-lg-4"><div class="card-glass"><h2>Live preview</h2><h3 id="previewTitle">{{ form.title.data or 'Resume draft' }}</h3><div id="resumePreview">
+    {% for field, label in [('summary','Professional Summary'),('skills','Skills'),('education','Education'),('experience','Experience'),('projects','Projects'),('certifications','Certifications'),('achievements','Achievements'),('portfolio','Portfolio')] %}
+    <section class="resume-preview-section" data-preview-section="{{ field }}" {% if not form[field].data %}hidden{% endif %}><h4>{{ label }}</h4><pre data-preview-value="{{ field }}">{{ form[field].data or '' }}</pre></section>
+    {% endfor %}
+  </div></div>
+  {% if draft %}<div class="card-glass mt-3"><h3>Export this version</h3><p class="text-soft small">Downloads contain the content saved in version {{ draft.version }}.</p><a class="btn btn-outline-dark btn-sm" href="{{ url_for('resume.export_draft', draft_id=draft.id, file_format='pdf') }}">Download PDF</a> <a class="btn btn-outline-dark btn-sm" href="{{ url_for('resume.export_draft', draft_id=draft.id, file_format='docx') }}">Download DOCX</a><hr><h3>Saved versions</h3><ul class="small">{% for version in versions %}<li>v{{ version.version }} · {{ version.created_at.strftime('%d %b %Y') }}{% if version.id == draft.id %} (current){% endif %}</li>{% endfor %}</ul></div>{% endif %}
+  </aside>
+</div>
+<script>
+(() => { const form=document.getElementById('resumeBuilderForm'); if(!form)return;
+const title=form.querySelector('[name="title"]'), previewTitle=document.getElementById('previewTitle');
+title.addEventListener('input',()=>previewTitle.textContent=title.value||'Resume draft');
+form.querySelectorAll('[data-preview]').forEach(input=>input.addEventListener('input',()=>{
+ const key=input.dataset.preview, section=document.querySelector(`[data-preview-section="${key}"]`);
+ section.hidden=!input.value.trim(); section.querySelector('[data-preview-value]').textContent=input.value;
+})); })();
+</script>
+{% endblock %}

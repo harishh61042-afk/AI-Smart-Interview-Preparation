@@ -1,5 +1,5 @@
 """Module 1: authentication and profile management."""
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from ..extensions import db, limiter
@@ -21,6 +21,7 @@ def register():
         user.set_password(form.password.data)
         db.session.add(user)
         db.session.commit()
+        session.clear()
         login_user(user)
         flash(f"Welcome, {user.first_name}! Your account has been created. Start by uploading your resume.", "success")
         return redirect(url_for("dashboard.index"))
@@ -36,6 +37,7 @@ def login():
     if form.validate_on_submit():
         user = User.query.filter_by(email=form.email.data.strip().lower()).first()
         if user and user.check_password(form.password.data):
+            session.clear()
             login_user(user)
             flash(f"Welcome back, {user.first_name}!", "success")
             nxt = request.args.get("next")
@@ -48,6 +50,7 @@ def login():
 @login_required
 def logout():
     logout_user()
+    session.clear()
     flash("You have been logged out.", "info")
     return redirect(url_for("dashboard.index"))
 
@@ -73,8 +76,22 @@ def edit_profile():
     return render_template("auth/profile.html", form=form, pw_form=ChangePasswordForm(), del_form=DeleteAccountForm())
 
 
+@bp.post("/profile/ai")
+@login_required
+def ai_preferences():
+    from ..services.ai_provider import get_ai_status
+    provider = get_ai_status().get("available")
+    if provider and request.form.get("provider") == provider:
+        session["ai_consent"] = provider
+    else:
+        session.pop("ai_consent", None)
+    flash("AI processing preference saved for this login session.", "success")
+    return redirect(url_for("auth.profile"))
+
+
 @bp.route("/profile/password", methods=["POST"])
 @login_required
+@limiter.limit("10 per hour")
 def change_password():
     form = ChangePasswordForm()
     if form.validate_on_submit():
@@ -90,6 +107,7 @@ def change_password():
 
 @bp.route("/profile/delete", methods=["POST"])
 @login_required
+@limiter.limit("10 per hour")
 def delete_account():
     """Deletes the account and ALL data that belongs to it (documented retention policy)."""
     form = DeleteAccountForm()

@@ -1,6 +1,12 @@
 """Resume text extraction (PDF / DOCX) and structured information extraction."""
+import io
 import re
 import zipfile
+import os
+import shutil
+import subprocess
+import tempfile
+import re
 from collections import Counter
 
 from .skill_analyzer import extract_skills, flat_skills
@@ -15,13 +21,41 @@ class ResumeParseError(Exception):
 
 # ----------------------------------------------------------------- file validation
 def validate_upload_bytes(data, extension):
-    """Cheap content checks before parsing. `extension` is 'pdf' or 'docx'."""
+    """Validate file signatures and container limits before parsing."""
+    extension = extension.lower().lstrip(".")
     if not data:
         raise ResumeParseError("The uploaded file is empty.")
     if extension == "pdf" and not data[:5].startswith(b"%PDF"):
         raise ResumeParseError("This file is not a valid PDF document.")
-    if extension == "docx" and not data[:2] == b"PK":
-        raise ResumeParseError("This file is not a valid DOCX document.")
+    if extension == "docx":
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                members = archive.infolist()
+                if "word/document.xml" not in archive.namelist() or "[Content_Types].xml" not in archive.namelist():
+                    raise ResumeParseError("This file is not a valid DOCX document.")
+                if len(members) > 1500 or sum(entry.file_size for entry in members) > 32 * 1024 * 1024:
+                    raise ResumeParseError("This document is too large to unpack. Export a smaller copy.")
+        except zipfile.BadZipFile as exc:
+            raise ResumeParseError("This file is not a valid DOCX document.") from exc
+    if extension in {"jpg", "jpeg", "png"}:
+        expected = "JPEG" if extension in {"jpg", "jpeg"} else "PNG"
+        sig_ok = data.startswith(b"\xff\xd8\xff") if expected == "JPEG" else data.startswith(b"\x89PNG\r\n\x1a\n")
+        if not sig_ok:
+            raise ResumeParseError(f"This file is not a valid {expected} image.")
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(data)) as image:
+                if image.format != expected or image.width > 10000 or image.height > 10000 or image.width * image.height > 25_000_000:
+                    raise ResumeParseError("This image is too large or its file type does not match the extension.")
+                image.verify()
+        except ResumeParseError:
+            raise
+        except Exception as exc:
+            raise ResumeParseError("The image could not be read. Upload a valid JPG or PNG image.") from exc
+    if extension == "doc" and not data.startswith(bytes.fromhex("D0CF11E0A1B11AE1")):
+        raise ResumeParseError("This is not a valid legacy Word DOC file.")
+    if extension == "txt":
+        _decode_text(data)  # reject binary or undecodable content before storing
 
 
 # ------------------------------------------------------------------ text extraction
@@ -34,14 +68,85 @@ def extract_text_meta(path, extension, ocr=None):
     """Like extract_text but returns (text, meta). meta['ocr_used'] is True when the text came from OCR."""
     if extension == "pdf":
         text, used_ocr = _extract_pdf(path, ocr)
-        return text, {"ocr_used": used_ocr}
+        return text, {"ocr_used": used_ocr, "extraction_method": "pdf_ocr" if used_ocr else "pdf_text", "quality": None,
+                      "warnings": ["OCR may make small mistakes; review the extracted text."] if used_ocr else []}
     if extension == "docx":
-        return _extract_docx(path), {"ocr_used": False}
-    raise ResumeParseError("Unsupported file type. Please upload a PDF or DOCX resume.")
+        return _extract_docx(path), {"ocr_used": False, "extraction_method": "docx", "quality": None, "warnings": []}
+    if extension == "txt":
+        with open(path, "rb") as fh:
+            text = normalize_text(_decode_text(fh.read()))
+        if not text.strip():
+            raise ResumeParseError("No readable text was found in this TXT file.")
+        return text, {"ocr_used": False, "extraction_method": "text", "quality": None, "warnings": ["TXT files do not retain page layout or visual formatting."]}
+    if extension in {"jpg", "jpeg", "png"}:
+        if not (ocr and ocr.get("enabled")):
+            raise ResumeParseError("Image resumes require OCR. Enable OCR and install Tesseract to read JPG/PNG files.")
+        from . import ocr as ocr_service
+        ok, reason = ocr_service.ocr_status(ocr.get("cmd"))
+        if not ok:
+            raise ResumeParseError("Image resumes require Tesseract OCR. " + reason)
+        try:
+            result = ocr_service.ocr_image(path, lang=ocr.get("lang", "eng"), cmd=ocr.get("cmd"))
+        except ocr_service.OCRError as exc:
+            raise ResumeParseError(f"OCR could not read this image: {exc}") from exc
+        text, quality = result
+        text = normalize_text(text)
+        if len(text) < 20:
+            raise ResumeParseError("OCR could not read enough text in this image. Try a clearer, well-lit image.")
+        warnings = ["Image extraction cannot reliably assess the original page layout or formatting."]
+        if quality is not None and quality < 55:
+            warnings.append("OCR confidence is low; review and correct the extracted text before analysis.")
+        return text, {"ocr_used": True, "extraction_method": "ocr_image", "quality": quality, "warnings": warnings}
+    if extension == "doc":
+        return _extract_legacy_doc(path), {"ocr_used": False, "extraction_method": "libreoffice", "quality": None, "warnings": []}
+    raise ResumeParseError("Unsupported file type. Use PDF, DOCX, TXT, or JPG/PNG (with OCR configured).")
+
+
+def _decode_text(data):
+    if len(data) > 500_000:
+        raise ResumeParseError("This text file is too large. Export a shorter copy.")
+    try:
+        if data.startswith((b"\xff\xfe", b"\xfe\xff", b"\xef\xbb\xbf")):
+            text = data.decode("utf-8-sig" if data.startswith(b"\xef\xbb\xbf") else ("utf-16"))
+        elif data and data.count(b"\x00") > len(data) // 8:
+            text = data.decode("utf-16")
+        else:
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                text = data.decode("cp1252")
+    except (UnicodeDecodeError, UnicodeError) as exc:
+        raise ResumeParseError("This TXT file is not valid readable text. Save it as UTF-8 and upload again.") from exc
+    if "\x00" in text:
+        raise ResumeParseError("This TXT file appears to contain binary data, not readable text.")
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _extract_legacy_doc(path):
+    configured = os.environ.get("LIBREOFFICE_PATH")
+    binary = configured if configured and os.path.isfile(configured) else (shutil.which("soffice") or shutil.which("soffice.com") or shutil.which("libreoffice"))
+    if not binary:
+        raise ResumeParseError("Legacy .doc conversion is unavailable. Install LibreOffice and set LIBREOFFICE_PATH to soffice.exe, then restart SmartPrep.")
+    try:
+        with tempfile.TemporaryDirectory(prefix="smartprep_doc_") as tmp:
+            profile = os.path.join(tmp, "profile")
+            output = subprocess.run([binary, "-env:UserInstallation=" + __import__("pathlib").Path(profile).as_uri(),
+                                     "--headless", "--convert-to", "txt:Text", "--outdir", tmp, path],
+                                    capture_output=True, timeout=20, check=False)
+            converted = os.path.join(tmp, os.path.splitext(os.path.basename(path))[0] + ".txt")
+            if output.returncode or not os.path.isfile(converted):
+                raise ResumeParseError("LibreOffice could not convert this DOC file. Save it as DOCX or TXT and try again.")
+            with open(converted, "rb") as fh:
+                text = normalize_text(_decode_text(fh.read()))
+    except subprocess.TimeoutExpired as exc:
+        raise ResumeParseError("DOC conversion took too long. Save the file as DOCX and try again.") from exc
+    if not text.strip():
+        raise ResumeParseError("No readable text was found in this DOC file.")
+    return text
 
 
 _SCANNED_MSG = ("No readable text was found in this PDF. It looks like a scanned image. "
-                "OCR is not supported in this version - please upload a text-based PDF or a DOCX file.")
+                "OCR is disabled for this installation - please upload a text-based PDF or a DOCX file.")
 
 
 def _extract_pdf(path, ocr=None):
@@ -53,13 +158,27 @@ def _extract_pdf(path, ocr=None):
         with fitz.open(path) as doc:
             if doc.needs_pass:
                 raise ResumeParseError("This PDF is password protected. Please upload an unprotected copy.")
-            pages = [page.get_text("text") for page in doc]
+            if len(doc) > 100:
+                raise ResumeParseError("Please upload a resume with at most 100 pages.")
+            pages = []
+            sparse = []
+            total = 0
+            for index, page in enumerate(doc):
+                part = page.get_text("text")
+                total += len(part)
+                if total > 500_000:
+                    raise ResumeParseError("This PDF contains too much text. Export a shorter copy.")
+                pages.append(part)
+                if len(part.split()) < 5 and page.get_images():
+                    sparse.append(index)
+            if total < 50 and not sparse:
+                sparse = list(range(len(pages)))
     except ResumeParseError:
         raise
     except Exception as exc:
         raise ResumeParseError("The PDF could not be read. It may be corrupted.") from exc
     text = normalize_text("\n".join(pages))
-    if len(text) >= 50:
+    if not sparse:
         return text, False
 
     # Almost no text layer: this is probably a scanned / image-only PDF.
@@ -70,12 +189,16 @@ def _extract_pdf(path, ocr=None):
     if not ok:
         raise ResumeParseError("This PDF looks like a scanned image and OCR is not available on this computer. " + reason +
                                " You can also upload a text-based PDF or a DOCX file instead.")
+    if len(sparse) > int(ocr.get("max_pages", 4)):
+        raise ResumeParseError(f"This PDF needs OCR on {len(sparse)} pages, above the configured limit of {ocr.get('max_pages', 4)}. Upload a text-based PDF or DOCX copy.")
     try:
-        ocr_text = normalize_text(ocr_service.ocr_pdf(path, max_pages=ocr.get("max_pages", 4), dpi=ocr.get("dpi", 200),
-                                                      lang=ocr.get("lang", "eng"), cmd=ocr.get("cmd")))
+        recognized = ocr_service.ocr_pdf_pages(path, sparse, dpi=ocr.get("dpi", 200), lang=ocr.get("lang", "eng"), cmd=ocr.get("cmd"))
+        for index, page_text in recognized.items():
+            pages[index] = page_text
+        ocr_text = normalize_text("\n".join(pages))
     except ocr_service.OCRError as exc:
         raise ResumeParseError(f"OCR failed while reading this scanned PDF: {exc}") from exc
-    if len(ocr_text) < 50:
+    if len(ocr_text) < 20:
         raise ResumeParseError("OCR ran on this scanned PDF but could not read enough text. Try a clearer scan "
                                "(at least 200 DPI, straight and well lit) or upload a DOCX file.")
     return ocr_text, True
@@ -97,7 +220,7 @@ def _extract_docx(path):
         for row in table.rows:
             lines.append(" | ".join(cell.text.strip() for cell in row.cells if cell.text.strip()))
     text = normalize_text("\n".join(lines))
-    if len(text) < 50:
+    if not text.strip():
         raise ResumeParseError("No readable text was found in this DOCX file.")
     return text
 

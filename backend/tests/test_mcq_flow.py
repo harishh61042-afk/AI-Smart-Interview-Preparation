@@ -314,6 +314,7 @@ def test_upgrade_adds_missing_columns_keeps_existing_rows_and_is_repeatable(tmp_
         conn.execute(text("CREATE TABLE interview_questions (id INTEGER PRIMARY KEY, text TEXT)"))
         conn.execute(text("CREATE TABLE interview_answers (id INTEGER PRIMARY KEY, text TEXT)"))
         conn.execute(text("CREATE TABLE answer_evaluations (id INTEGER PRIMARY KEY, score FLOAT)"))
+        conn.execute(text("CREATE TABLE resumes (id INTEGER PRIMARY KEY, raw_text TEXT)"))
         conn.execute(text("INSERT INTO interview_sessions (id, job_role) VALUES (1, 'Old interview')"))
         conn.execute(text("INSERT INTO interview_answers (id, text) VALUES (1, 'my typed answer')"))
     assert len(missing_columns(engine)) == len(NEW_COLUMNS)

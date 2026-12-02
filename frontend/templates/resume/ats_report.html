@@ -86,4 +86,13 @@
     </div>
   </div>
 </div>
+
+<section class="card-glass mt-3" aria-labelledby="evidence-title">
+  <div class="card-title-row"><h2 id="evidence-title">Resume evidence behind matched terms</h2><span class="pill-label">{{ evidence|length }} examples</span></div>
+  {% if evidence_available and evidence %}
+    <p class="small text-soft">These are extracted-text locations used to help you check keyword matches. They are not employer ATS explanations or proof of skill.</p>
+    <ul class="list-clean">{% for item in evidence %}<li><b>{{ item.keyword }}</b> <span class="text-soft small">· extracted-text line {{ item.line_number }}</span><div class="small">{{ item.evidence }}</div></li>{% endfor %}</ul>
+  {% elif not evidence_available %}<p class="muted mb-0">The source resume text was deleted, so evidence lines are no longer available. The saved score history remains.</p>
+  {% else %}<p class="muted mb-0">No exact resume line could be linked to the matched terms.</p>{% endif %}
+</section>
 {% endblock %}

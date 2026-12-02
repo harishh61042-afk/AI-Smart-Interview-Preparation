@@ -10,6 +10,10 @@ from sqlalchemy import inspect, text
 
 # (table, column, SQL type and default) - plain SQL that both MySQL and SQLite understand
 NEW_COLUMNS = [
+    ("resumes", "extracted_text", "LONGTEXT NULL"),
+    ("resumes", "extraction_method", "VARCHAR(30) NULL"),
+    ("resumes", "extraction_quality", "FLOAT NULL"),
+    ("resumes", "extraction_warnings", "JSON NULL"),
     ("interview_questions", "options", "JSON NULL"),
     ("interview_questions", "correct_index", "INTEGER NULL"),
     ("interview_questions", "explanation", "TEXT NULL"),

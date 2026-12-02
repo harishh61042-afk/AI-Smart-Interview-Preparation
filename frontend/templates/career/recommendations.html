@@ -19,6 +19,8 @@
         data-confirm="Refresh recommendations from your latest results? Items you completed are kept; items that are no longer relevant move to history.">
     {{ form.hidden_tag() }}<button class="btn btn-dark" type="submit">↻ Refresh recommendations</button>
   </form>
+  <a class="btn btn-yellow" href="{{ url_for('career.plan') }}">Build a preparation schedule</a>
+  <a class="btn btn-outline-dark" href="{{ url_for('career.portfolio') }}">Review GitHub portfolio</a>
 </div>
 
 <div class="row g-3">

@@ -2,15 +2,18 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}SmartPrep{% endblock %} · SmartPrep</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <meta name="robots" content="{% if request.endpoint in ['dashboard.index', 'dashboard.privacy', 'dashboard.terms', 'dashboard.cookies', 'dashboard.help_page'] and not current_user.is_authenticated %}index,follow{% else %}noindex,nofollow{% endif %}">
+  <meta name="description" content="SmartPrep helps you prepare for interviews with resume analysis, skill-gap insights, mock interviews and career recommendations.">
+  <meta name="theme-color" content="#f6f1d4">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <script>try{var t=localStorage.getItem('smartprep-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
+  <link href="{{ url_for('static', filename='vendor/bootstrap-5.3.3/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
 {% set ep = request.endpoint or '' %}
 <div class="app-shell">
   <header class="topbar">
@@ -20,14 +23,18 @@
     <nav class="nav-pills-bar" aria-label="Main">
       <a class="nav-pill {{ 'active' if ep == 'dashboard.dashboard' }}" href="{{ url_for('dashboard.dashboard') }}">Dashboard</a>
       <a class="nav-pill {{ 'active' if ep.startswith('resume.') }}" href="{{ url_for('resume.upload') }}">Resume</a>
+      <a class="nav-pill" href="{{ url_for('resume.builder') }}">Builder</a>
       <a class="nav-pill {{ 'active' if ep.startswith('skills.') }}" href="{{ url_for('skills.index') }}">Skills</a>
       <a class="nav-pill {{ 'active' if ep.startswith('interview.') }}" href="{{ url_for('interview.index') }}">Interview</a>
       <a class="nav-pill {{ 'active' if ep.startswith('career.') }}" href="{{ url_for('career.index') }}">Career</a>
+      <a class="nav-pill {{ 'active' if ep.startswith('jobs.') }}" href="{{ url_for('jobs.index') }}">Jobs</a>
       <a class="nav-pill {{ 'active' if ep == 'dashboard.history' }}" href="{{ url_for('dashboard.history') }}">History</a>
     </nav>
     {% endif %}
 
     <div class="topbar-right">
+      <button class="icon-action" type="button" id="searchOpen" aria-label="Search SmartPrep" title="Search">⌕</button>
+      <button class="icon-action" type="button" id="themeToggle" aria-label="Switch to dark mode" title="Change appearance">◐</button>
       <span class="mode-badge {{ 'on' if ai_status.active }}" title="{{ ai_status.detail }}"><i></i>{{ ai_status.label }}</span>
       {% if current_user.is_authenticated %}
       <div class="dropdown">
@@ -49,7 +56,7 @@
       <a class="btn btn-dark btn-sm" href="{{ url_for('auth.register') }}">Get started</a>
       {% endif %}
       {% if current_user.is_authenticated %}
-      <button class="menu-btn" data-bs-toggle="offcanvas" data-bs-target="#mobileNav" aria-label="Open menu">☰</button>
+      <button class="menu-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileNav" aria-controls="mobileNav" aria-expanded="false" aria-label="Open menu">☰</button>
       {% endif %}
     </div>
   </header>
@@ -60,9 +67,11 @@
     <div class="offcanvas-body">
       <a class="nav-pill {{ 'active' if ep == 'dashboard.dashboard' }}" href="{{ url_for('dashboard.dashboard') }}">Dashboard</a>
       <a class="nav-pill {{ 'active' if ep.startswith('resume.') }}" href="{{ url_for('resume.upload') }}">Resume</a>
+      <a class="nav-pill" href="{{ url_for('resume.builder') }}">Builder</a>
       <a class="nav-pill {{ 'active' if ep.startswith('skills.') }}" href="{{ url_for('skills.index') }}">Skills</a>
       <a class="nav-pill {{ 'active' if ep.startswith('interview.') }}" href="{{ url_for('interview.index') }}">Interview</a>
       <a class="nav-pill {{ 'active' if ep.startswith('career.') }}" href="{{ url_for('career.index') }}">Career</a>
+      <a class="nav-pill {{ 'active' if ep.startswith('jobs.') }}" href="{{ url_for('jobs.index') }}">Jobs</a>
       <a class="nav-pill {{ 'active' if ep == 'dashboard.history' }}" href="{{ url_for('dashboard.history') }}">History</a>
       <a class="nav-pill" href="{{ url_for('auth.profile') }}">Profile</a>
       <p class="small text-soft mt-3">{{ ai_status.label }}. {{ ai_status.detail }}</p>
@@ -70,7 +79,7 @@
   </div>
   {% endif %}
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
         <div class="alert alert-{{ category if category in ['success','danger','warning','info'] else 'info' }} alert-dismissible fade show" role="alert">
@@ -81,8 +90,26 @@
     {% block content %}{% endblock %}
   </main>
 
-  <p class="footer-note">SmartPrep is a practice tool. ATS scores and interview feedback are estimates, not hiring decisions.</p>
+  <footer class="site-footer">
+    <p class="footer-note">SmartPrep is a practice tool. ATS scores and interview feedback are estimates, not hiring decisions.</p>
+    <nav aria-label="Information"><a href="{{ url_for('dashboard.help_page') }}">Help &amp; FAQ</a><a href="{{ url_for('dashboard.privacy') }}">Privacy</a><a href="{{ url_for('dashboard.terms') }}">Terms</a><a href="{{ url_for('dashboard.cookies') }}">Cookies</a></nav>
+    <small>© {{ now_year }} SmartPrep</small>
+  </footer>
 </div>
+
+<dialog class="site-search" id="siteSearch" aria-labelledby="searchTitle">
+  <form method="dialog" class="search-head"><h2 id="searchTitle">Search SmartPrep</h2><button class="icon-action" aria-label="Close search">Close</button></form>
+  <label for="siteSearchInput">Find a page</label><input id="siteSearchInput" class="form-control" type="search" placeholder="Search tools and help" autocomplete="off">
+  <ul id="siteSearchResults" class="search-results">
+    {% if current_user.is_authenticated %}
+    <li><a href="{{ url_for('dashboard.dashboard') }}">Dashboard</a></li><li><a href="{{ url_for('resume.upload') }}">Resume upload and ATS tools</a></li><li><a href="{{ url_for('skills.index') }}">Skill gap analysis</a></li><li><a href="{{ url_for('interview.index') }}">Mock interviews</a></li><li><a href="{{ url_for('career.index') }}">Career recommendations</a></li><li><a href="{{ url_for('dashboard.history') }}">History and reports</a></li><li><a href="{{ url_for('auth.profile') }}">Profile and settings</a></li>
+    {% endif %}
+    {% if current_user.is_authenticated %}<li><a href="{{ url_for('jobs.index') }}">Live job search</a></li>{% endif %}
+    {% if current_user.is_authenticated %}<li><a href="{{ url_for('career.portfolio') }}">GitHub portfolio review</a></li><li><a href="{{ url_for('career.plan') }}">Preparation planner</a></li>{% endif %}
+    <li><a href="{{ url_for('dashboard.help_page') }}">Help and FAQ</a></li><li><a href="{{ url_for('dashboard.privacy') }}">Privacy policy</a></li>
+  </ul>
+</dialog>
+<button class="back-top" type="button" id="backTop" aria-label="Back to top" title="Back to top">↑</button>
 
 <div class="loading-overlay" id="loadingOverlay" role="status" aria-live="polite">
   <div class="loading-box"><div class="spinner"></div><b id="loadingText">Working…</b><div class="text-soft small mt-1">This can take a few seconds.</div></div>
@@ -95,9 +122,11 @@
   </div></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="{{ url_for('static', filename='js/main.js') }}"></script>
-<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/bootstrap-5.3.3/bootstrap.bundle.min.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+{% if request.endpoint in ['interview.report', 'skills.detail', 'resume.ats_report', 'resume.compare'] or (request.endpoint == 'dashboard.dashboard' and (ats_chart.scores or int_chart.scores)) %}
+<script src="{{ url_for('static', filename='vendor/chart.js-4.4.3/chart.umd.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+{% endif %}
 </body>
 </html>

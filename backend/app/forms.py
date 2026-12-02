@@ -2,7 +2,7 @@
 import re
 
 from flask_wtf import FlaskForm
-from wtforms import IntegerField, PasswordField, SelectField, StringField, SubmitField, TextAreaField
+from wtforms import DateField, IntegerField, PasswordField, SelectField, StringField, SubmitField, TextAreaField
 from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, ValidationError
 
 from .models import User
@@ -56,6 +56,11 @@ class ResumeUploadForm(FlaskForm):
     submit = SubmitField("Upload & analyse")
 
 
+class ResumeTextCorrectionForm(FlaskForm):
+    text = TextAreaField("Review and correct extracted text", validators=[DataRequired(), Length(max=500000)])
+    submit = SubmitField("Save corrected text")
+
+
 class AnalyzeForm(FlaskForm):
     job_title = StringField("Target job title", validators=[DataRequired(), Length(min=2, max=150)])
     company = StringField("Target company (optional)", validators=[Optional(), Length(max=150)])
@@ -86,3 +91,29 @@ class InterviewConfigForm(FlaskForm):
 
 class EmptyForm(FlaskForm):
     """Used only for CSRF-protected POST buttons (delete, toggle, finish ...)."""
+
+
+class PreparationPlanForm(FlaskForm):
+    target_role = StringField("Target job role", validators=[DataRequired(), Length(min=2, max=150)])
+    duration_days = SelectField("Plan length", choices=[(7, "7 days"), (15, "15 days"), (30, "30 days")],
+                                coerce=int, validators=[DataRequired()])
+    target_date = DateField("Target interview date (optional)", validators=[Optional()], format="%Y-%m-%d")
+    daily_minutes = IntegerField("Available study time per day (minutes)", default=60, validators=[
+        DataRequired(), NumberRange(min=15, max=240)])
+    difficulty = SelectField("Preferred difficulty", choices=[
+        ("beginner", "Beginner"), ("intermediate", "Intermediate"), ("advanced", "Advanced")],
+        validators=[DataRequired()])
+    submit = SubmitField("Generate plan")
+
+
+class ResumeDraftForm(FlaskForm):
+    title = StringField("Draft name", validators=[DataRequired(), Length(min=2, max=150)])
+    summary = TextAreaField("Professional summary", validators=[Optional(), Length(max=2500)])
+    skills = TextAreaField("Technical skills", validators=[Optional(), Length(max=3500)])
+    education = TextAreaField("Education", validators=[Optional(), Length(max=5000)])
+    experience = TextAreaField("Work experience and internships", validators=[Optional(), Length(max=7000)])
+    projects = TextAreaField("Projects", validators=[Optional(), Length(max=7000)])
+    certifications = TextAreaField("Certifications", validators=[Optional(), Length(max=3500)])
+    achievements = TextAreaField("Achievements", validators=[Optional(), Length(max=3500)])
+    portfolio = TextAreaField("Portfolio links", validators=[Optional(), Length(max=1500)])
+    submit = SubmitField("Save new version")

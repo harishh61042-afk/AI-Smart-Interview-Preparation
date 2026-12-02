@@ -25,6 +25,8 @@
           <span class="chip dark" style="background:#3a3b42">{{ 'Written answer' if q.is_written else 'Multiple choice' }}</span>
         </div>
         <h2 class="q-text" id="qtext">{{ q.text|code }}</h2>
+        {% if q.is_written %}<div class="mt-3"><button type="button" class="btn btn-outline-light btn-sm" data-read-question>Read question aloud</button><span class="small ms-2" role="status" aria-live="polite" data-read-status></span></div>{% endif %}
+        {% if q.is_written %}<div class="mt-3"><button type="button" class="btn btn-outline-light btn-sm" data-read-question>Read question aloud</button><span class="small ms-2" role="status" aria-live="polite" data-read-status></span></div>{% endif %}
       </section>
 
       {% set nav %}
@@ -52,7 +54,9 @@
             <span class="mic-status" role="status" aria-live="polite" data-mic-status></span>
             <span class="word-count ms-auto"><span id="wordCount">0 words</span> · max 3000 characters</span>
           </div>
-          <p class="form-hint mt-2 mb-0">Your answer is evaluated for <b>relevance</b>, <b>completeness</b> and <b>communication</b>. The microphone only listens while you are speaking and uses your browser’s speech recognition (Chrome or Edge); nothing is recorded or stored except the text you submit.</p>
+          <p class="form-hint mt-2 mb-0">Your answer is evaluated for <b>relevance</b>, <b>completeness</b> and <b>communication</b>. Voice input uses your browser’s speech recognition (Chrome or Edge); the browser provider may process audio. SmartPrep stores the resulting answer text only, not audio. <a href="{{ url_for('dashboard.privacy') }}">Privacy details</a>.</p>
+          <div class="voice-coaching mt-2" data-voice-coaching aria-live="polite"><b>Optional speaking practice</b><div data-voice-metrics>Duration and speech-rate feedback appears after browser voice input is stopped. No audio is retained. Metrics are local coaching hints and do not affect interview scores.</div></div>
+          <div class="voice-coaching mt-2" data-voice-coaching aria-live="polite"><b>Optional speaking practice</b><div data-voice-metrics>Duration and speech-rate feedback appears after browser voice input is stopped. No audio is retained. Metrics are local coaching hints and do not affect interview scores.</div></div>
         </div>
         <div class="iv-actions">
           {{ nav }}

@@ -1,5 +1,6 @@
 """Shared fixtures. Tests ALWAYS run on an in-memory SQLite database, never on your MySQL data."""
 import pytest
+from flask import g
 
 from app import create_app
 from app.extensions import db
@@ -13,6 +14,12 @@ def app(tmp_path):
 
     application = create_app(Cfg)
     assert application.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"), "tests must never touch MySQL"
+    # Tests also query models between requests, so the fixture keeps an outer app
+    # context. Flask-Login normally discards this cache with each request.
+    @application.teardown_request
+    def clear_request_user(_error):
+        g.pop("_login_user", None)
+
     with application.app_context():
         db.create_all()
         yield application

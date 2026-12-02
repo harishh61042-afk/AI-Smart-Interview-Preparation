@@ -1,5 +1,6 @@
 """Application configuration. All secrets come from environment variables."""
 import os
+import secrets
 from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
@@ -19,10 +20,18 @@ def _mysql_uri():
 
 
 class Config:
-    SECRET_KEY = os.getenv("FLASK_SECRET_KEY", "dev-only-secret-change-me")
+    PRODUCTION = os.getenv("SMARTPREP_ENV", "development").lower() == "production"
+    SECRET_KEY = os.getenv("FLASK_SECRET_KEY") or (None if PRODUCTION else secrets.token_hex(32))
+    PUBLIC_ORIGIN = os.getenv("PUBLIC_ORIGIN", "").rstrip("/")
+    TRUSTED_HOSTS = [host.strip() for host in os.getenv("TRUSTED_HOSTS", "").split(",") if host.strip()] or None
+    PRIVACY_EMAIL = os.getenv("PRIVACY_EMAIL", "").strip()
+    MAX_FORM_PARTS = 32
+    # Keep local edits immediately visible; allow a short browser cache in production.
+    SEND_FILE_MAX_AGE_DEFAULT = 3600 if PRODUCTION else 0
+    SQLALCHEMY_HIDE_PARAMETERS = True
     SQLALCHEMY_DATABASE_URI = _mysql_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280}
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280, "hide_parameters": True}
 
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", 5 * 1024 * 1024))
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
@@ -33,12 +42,15 @@ class Config:
     OCR_LANG = os.environ.get("OCR_LANG", "eng")
     OCR_MAX_PAGES = int(os.environ.get("OCR_MAX_PAGES", "4"))
     OCR_DPI = int(os.environ.get("OCR_DPI", "200"))
+    LIBREOFFICE_PATH = os.environ.get("LIBREOFFICE_PATH", "")
     LOG_FOLDER = os.path.join(BASE_DIR, "logs")
-    ALLOWED_EXTENSIONS = {"pdf", "docx"}
+    ALLOWED_EXTENSIONS = {"pdf", "docx", "doc", "txt", "jpg", "jpeg", "png"}
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
-    SESSION_COOKIE_SECURE = False  # set True behind HTTPS in production
+    SESSION_COOKIE_SECURE = PRODUCTION
+    REMEMBER_COOKIE_SECURE = PRODUCTION
+    REMEMBER_COOKIE_SAMESITE = "Lax"
     REMEMBER_COOKIE_HTTPONLY = True
     PERMANENT_SESSION_LIFETIME = 60 * 60 * 8
 
@@ -50,7 +62,12 @@ class Config:
     AI_MODEL = os.getenv("AI_MODEL", "")
     AI_TIMEOUT_SECONDS = int(os.getenv("AI_TIMEOUT_SECONDS", 30))
 
-    RATELIMIT_STORAGE_URI = "memory://"
+    ADZUNA_APP_ID = os.getenv("ADZUNA_APP_ID", "")
+    ADZUNA_APP_KEY = os.getenv("ADZUNA_APP_KEY", "")
+    ADZUNA_COUNTRY = os.getenv("ADZUNA_COUNTRY", "in")
+    JOB_API_TIMEOUT_SECONDS = int(os.getenv("JOB_API_TIMEOUT_SECONDS", 6))
+
+    RATELIMIT_STORAGE_URI = os.getenv("RATELIMIT_STORAGE_URI", "memory://")
     RATELIMIT_ENABLED = True
 
     # Configurable ATS weights (must sum to 1.0)
@@ -80,6 +97,11 @@ class Config:
 
 class TestConfig(Config):
     TESTING = True
+    PRODUCTION = False
+    PUBLIC_ORIGIN = ""
+    TRUSTED_HOSTS = None
+    PRIVACY_EMAIL = ""
+    SESSION_COOKIE_SECURE = False
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
     WTF_CSRF_ENABLED = False

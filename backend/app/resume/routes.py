@@ -1,14 +1,17 @@
 """Module 2: resume upload, parsing, ATS evaluation and improvement suggestions."""
 import logging
 import os
+import shutil
+from io import BytesIO
+from xml.sax.saxutils import escape as xml_escape
 
 from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
 
 from ..extensions import db, limiter
-from ..forms import AnalyzeForm, EmptyForm, ResumeUploadForm
-from ..models import utcnow, ATSEvaluation, Resume, ResumeAnalysis, ResumeSuggestion, SkillGapAnalysis, SkillGapItem
+from ..forms import AnalyzeForm, EmptyForm, ResumeDraftForm, ResumeUploadForm, ResumeTextCorrectionForm
+from ..models import utcnow, ATSEvaluation, Resume, ResumeAnalysis, ResumeDraft, ResumeSuggestion, SkillGapAnalysis, SkillGapItem
 from ..services import ai_provider
 from ..services.ats_scorer import score_label, score_resume
 from ..services import ocr as ocr_service
@@ -16,6 +19,7 @@ from ..services.report_pdf import build_ats_pdf
 from ..services.resume_parser import (ResumeParseError, analyze_resume, assess_parse_quality, extract_text_meta,
                                       validate_upload_bytes)
 from ..services.resume_suggestions import ai_rewrite_suggestions, generate_suggestions
+from ..services.resume_explanations import matched_keyword_evidence
 from ..services.skill_analyzer import analyze_skill_gap, with_soft_skills
 from ..utils import (active_resumes, get_owned_or_404, latest_evaluation, new_stored_filename, remove_file, upload_path)
 
@@ -36,8 +40,13 @@ def upload():
             flash("Resume uploaded and analysed. Now enter a target job to get your ATS score.", "success")
             return redirect(url_for("resume.view", resume_id=resume.id))
     ocr_ok, ocr_hint = _ocr_state()
+    supported = ["pdf", "docx", "txt"] + (["jpg", "jpeg", "png"] if ocr_ok else [])
+    lo = current_app.config.get("LIBREOFFICE_PATH") or os.environ.get("LIBREOFFICE_PATH")
+    if (lo and os.path.isfile(lo)) or shutil.which("soffice") or shutil.which("soffice.com") or shutil.which("libreoffice"):
+        supported.append("doc")
     return render_template("resume/upload.html", form=form, resumes=active_resumes(), del_form=EmptyForm(),
-                           ocr_ok=ocr_ok, ocr_hint=ocr_hint)
+                           ocr_ok=ocr_ok, ocr_hint=ocr_hint, supported_extensions=supported,
+                           accept_extensions=",".join("." + ext for ext in supported))
 
 
 def _ocr_options():
@@ -57,12 +66,13 @@ def _ocr_state():
 def _save_and_parse(file):
     """Validate, store and parse an uploaded resume. Returns a Resume or None (after flashing why)."""
     if not file or not file.filename:
-        flash("Please choose a PDF or DOCX file to upload.", "danger")
+        flash("Please choose a resume file to upload.", "danger")
         return None
     original = secure_filename(file.filename) or "resume"
     ext = original.rsplit(".", 1)[-1].lower() if "." in original else ""
-    if ext not in current_app.config["ALLOWED_EXTENSIONS"]:
-        flash("Unsupported file type. Only PDF and DOCX resumes are accepted.", "danger")
+    accepted = {"pdf", "docx", "doc", "txt", "jpg", "jpeg", "png"}
+    if ext not in accepted:
+        flash("Unsupported file type. Use PDF, DOCX, DOC, TXT, JPG, JPEG, or PNG.", "danger")
         return None
     data = file.read()
     if len(data) > current_app.config["MAX_CONTENT_LENGTH"]:
@@ -88,15 +98,16 @@ def _save_and_parse(file):
 
     last = Resume.query.filter_by(user_id=current_user.id).order_by(Resume.version.desc()).first()
     resume = Resume(user_id=current_user.id, original_filename=original[:255], stored_filename=stored, file_type=ext,
-                    file_size=len(data), raw_text=text, version=(last.version + 1) if last else 1)
+                    file_size=len(data), raw_text=text, extracted_text=text,
+                    extraction_method=meta.get("extraction_method", ext), extraction_quality=meta.get("quality"),
+                    extraction_warnings=meta.get("warnings", []), version=(last.version + 1) if last else 1)
     resume.analysis = ResumeAnalysis(**{k: info[k] for k in (
         "candidate_name", "email", "phone", "word_count", "sections", "education", "experience", "projects",
         "certifications", "skills", "soft_skills", "keywords", "format_checks")})
     db.session.add(resume)
     db.session.commit()
     if meta["ocr_used"]:
-        flash("This was a scanned PDF, so the text was read with OCR. OCR can make small mistakes - check the extracted "
-              "text preview. A text-based PDF or DOCX gives the most accurate results.", "info")
+        flash("Text was read with OCR. OCR can make mistakes; review the extracted text before analysis.", "info")
     quality = assess_parse_quality(info["sections"], info["skills"], info["word_count"])
     if quality["level"] != "ok":
         flash("This file may not have been read properly (or may not be a resume). Check the extracted text on the next "
@@ -121,14 +132,182 @@ def view(resume_id):
     return render_template("resume/analysis.html", form=form, **_analysis_context(resume))
 
 
+@bp.route("/resume/<int:resume_id>/correct-text", methods=["POST"])
+@login_required
+@limiter.limit("20 per hour")
+def correct_text(resume_id):
+    resume = get_owned_or_404(Resume, resume_id)
+    if resume.is_deleted:
+        abort(404)
+    if ATSEvaluation.query.filter_by(user_id=current_user.id, resume_id=resume.id).first():
+        flash("Text cannot be changed after an ATS evaluation has been created for this resume version.", "warning")
+        return redirect(url_for("resume.view", resume_id=resume.id))
+    form = ResumeTextCorrectionForm()
+    if form.validate_on_submit():
+        from ..services.text_utils import normalize_text
+        text = normalize_text(form.text.data or "")
+        if not text.strip():
+            flash("Enter readable resume text before saving.", "danger")
+        else:
+            resume.raw_text = text
+            info = analyze_resume(text)
+            if resume.analysis:
+                for key in ("candidate_name", "email", "phone", "word_count", "sections", "education", "experience", "projects", "certifications", "skills", "soft_skills", "keywords", "format_checks"):
+                    setattr(resume.analysis, key, info[key])
+            db.session.commit()
+            flash("Corrected text saved. The original extraction is preserved separately.", "success")
+            return redirect(url_for("resume.view", resume_id=resume.id))
+    flash("Please check the corrected text and try again.", "danger")
+    return redirect(url_for("resume.view", resume_id=resume.id))
+
+
 def _analysis_context(resume):
     """Everything resume/analysis.html needs, so view() and a failed evaluate() show the same page."""
     a = resume.analysis
     evaluations = (ATSEvaluation.query.filter_by(user_id=current_user.id, resume_id=resume.id)
                    .order_by(ATSEvaluation.created_at.desc()).all())
     quality = assess_parse_quality(a.sections, a.skills, a.word_count) if a else {"level": "ok", "problems": []}
-    return dict(resume=resume, a=a, evaluations=evaluations, del_form=EmptyForm(), preview=(resume.raw_text or "")[:3500],
-                quality=quality, can_preview=(resume.file_type == "pdf"))
+    correction_form = ResumeTextCorrectionForm()
+    correction_form.text.data = resume.raw_text or ""
+    return dict(resume=resume, a=a, evaluations=evaluations, del_form=EmptyForm(), correction_form=correction_form, preview=(resume.raw_text or "")[:3500],
+                quality=quality, can_preview=(resume.file_type == "pdf"),
+                extraction_warnings=resume.extraction_warnings or [], extracted_preview=(resume.extracted_text or resume.raw_text or "")[:3500])
+
+
+_DRAFT_FIELDS = ("summary", "skills", "education", "experience", "projects", "certifications", "achievements", "portfolio")
+
+
+def _draft_form(content=None, title="Resume draft"):
+    form = ResumeDraftForm()
+    form.title.data = title
+    for field in _DRAFT_FIELDS:
+        getattr(form, field).data = (content or {}).get(field, "")
+    return form
+
+
+def _resume_draft_content(form):
+    return {field: (getattr(form, field).data or "").strip() for field in _DRAFT_FIELDS}
+
+
+def _parsed_draft_content(resume):
+    analysis = resume.analysis
+    sections = analysis.sections or {}
+    def text(value):
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, list):
+            return "\n".join(str(x) for x in value if x)
+        if isinstance(value, dict):
+            return "\n".join(f"{k}: {v}" for k, v in value.items() if v)
+        return ""
+    skills = "\n".join(f"{category}: {', '.join(values)}" for category, values in (analysis.skills or {}).items())
+    return {
+        "summary": text(sections.get("summary") or sections.get("objective")),
+        "skills": skills,
+        "education": text(sections.get("education") or analysis.education),
+        "experience": text(sections.get("experience") or analysis.experience),
+        "projects": text(sections.get("projects") or analysis.projects),
+        "certifications": text(sections.get("certifications") or analysis.certifications),
+        "achievements": text(sections.get("achievements")),
+        "portfolio": "\n".join(line.strip() for line in (resume.raw_text or "").splitlines()
+                                 if "github.com/" in line.lower() or "linkedin.com/" in line.lower())[:1500],
+    }
+
+
+@bp.route("/builder", methods=["GET", "POST"])
+@login_required
+@limiter.limit("30 per hour", methods=["POST"])
+def builder():
+    source = None
+    content = {field: "" for field in _DRAFT_FIELDS}
+    title = "Resume draft"
+    source_id = request.args.get("resume_id", type=int)
+    if source_id:
+        source = get_owned_or_404(Resume, source_id)
+        if source.is_deleted or not source.analysis:
+            abort(404)
+        content = _parsed_draft_content(source)
+        title = f"{source.original_filename[:100]} draft"
+
+    form = ResumeDraftForm()
+    if request.method == "GET":
+        form = _draft_form(content, title)
+    if form.validate_on_submit():
+        row = ResumeDraft(user_id=current_user.id, title=form.title.data.strip(), content=_resume_draft_content(form), version=1)
+        db.session.add(row)
+        db.session.commit()
+        flash("Resume draft created. The uploaded original remains unchanged.", "success")
+        return redirect(url_for("resume.edit_draft", draft_id=row.id))
+    return render_template("resume/builder.html", form=form, draft=None, versions=[], source=source)
+
+
+@bp.route("/builder/<int:draft_id>", methods=["GET", "POST"])
+@login_required
+@limiter.limit("60 per hour", methods=["POST"])
+def edit_draft(draft_id):
+    draft = get_owned_or_404(ResumeDraft, draft_id)
+    latest = ResumeDraft.query.filter_by(user_id=current_user.id, draft_key=draft.draft_key).order_by(ResumeDraft.version.desc()).first()
+    versions = ResumeDraft.query.filter_by(user_id=current_user.id, draft_key=draft.draft_key).order_by(ResumeDraft.version.desc()).limit(20).all()
+    form = ResumeDraftForm()
+    if request.method == "GET":
+        form = _draft_form(latest.content, latest.title)
+    if form.validate_on_submit():
+        new_version = ResumeDraft(user_id=current_user.id, draft_key=draft.draft_key, version=latest.version + 1,
+                                  title=form.title.data.strip(), content=_resume_draft_content(form))
+        db.session.add(new_version)
+        db.session.commit()
+        flash(f"Saved version {new_version.version}. Earlier versions are preserved.", "success")
+        return redirect(url_for("resume.edit_draft", draft_id=new_version.id))
+    return render_template("resume/builder.html", form=form, draft=latest, versions=versions, source=None)
+
+
+@bp.route("/builder/<int:draft_id>/export/<string:file_format>")
+@login_required
+def export_draft(draft_id, file_format):
+    draft = get_owned_or_404(ResumeDraft, draft_id)
+    if file_format not in {"pdf", "docx"}:
+        abort(404)
+    content = draft.content or {}
+    sections = [("Professional Summary", content.get("summary")), ("Technical Skills", content.get("skills")),
+                ("Education", content.get("education")), ("Experience", content.get("experience")),
+                ("Projects", content.get("projects")), ("Certifications", content.get("certifications")),
+                ("Achievements", content.get("achievements")), ("Portfolio", content.get("portfolio"))]
+    if file_format == "docx":
+        from docx import Document
+        doc = Document()
+        doc.add_heading(current_user.name, 0)
+        doc.add_paragraph(current_user.email)
+        for heading, body in sections:
+            if body:
+                doc.add_heading(heading, level=1)
+                for line in str(body).splitlines():
+                    doc.add_paragraph(line)
+        output = BytesIO()
+        doc.save(output)
+        output.seek(0)
+        return send_file(output, mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                         as_attachment=True, download_name=f"resume-draft-v{draft.version}.docx")
+
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import inch
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, KeepTogether
+    output = BytesIO()
+    doc = SimpleDocTemplate(output, pagesize=letter, rightMargin=.65*inch, leftMargin=.65*inch,
+                            topMargin=.55*inch, bottomMargin=.55*inch, title=draft.title)
+    styles = getSampleStyleSheet()
+    heading_style = ParagraphStyle("ResumeHeading", parent=styles["Heading2"], textColor=colors.HexColor("#333333"),
+                                   spaceBefore=10, spaceAfter=4)
+    story = [Paragraph(xml_escape(current_user.name), styles["Title"]), Paragraph(xml_escape(current_user.email), styles["Normal"]), Spacer(1, 10)]
+    for heading, body in sections:
+        if body:
+            safe_body = "<br/>".join(xml_escape(line) for line in str(body).splitlines())
+            story.append(KeepTogether([Paragraph(xml_escape(heading), heading_style), Paragraph(safe_body, styles["BodyText"])]))
+    doc.build(story)
+    output.seek(0)
+    return send_file(output, mimetype="application/pdf", as_attachment=True,
+                     download_name=f"resume-draft-v{draft.version}.pdf")
 
 
 @bp.route("/resume/<int:resume_id>/file")
@@ -139,9 +318,10 @@ def original_file(resume_id):
     path = upload_path(resume.stored_filename) if not resume.is_deleted else None
     if not path or not os.path.exists(path):
         abort(404)
+    mimetypes = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                 "doc": "application/msword", "txt": "text/plain; charset=utf-8", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
     is_pdf = resume.file_type == "pdf"
-    resp = send_file(path, mimetype="application/pdf" if is_pdf else
-                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    resp = send_file(path, mimetype=mimetypes.get(resume.file_type, "application/octet-stream"),
                      as_attachment=not is_pdf, download_name=resume.original_filename, conditional=True)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Cache-Control"] = "private, no-store"
@@ -158,6 +338,7 @@ def delete(resume_id):
             ev.resume_label = ev.resume_label or f"{resume.original_filename} (v{resume.version})"
         remove_file(resume.stored_filename)
         resume.raw_text = None
+        resume.extracted_text = None
         resume.deleted_at = utcnow()
         if resume.analysis:
             db.session.delete(resume.analysis)
@@ -222,11 +403,14 @@ def evaluate(resume_id):
 @login_required
 def ats_report(eval_id):
     ev = get_owned_or_404(ATSEvaluation, eval_id)
+    source_text = ev.resume.raw_text if ev.resume and not ev.resume.is_deleted else None
+    evidence = matched_keyword_evidence(source_text, ev.matched_keywords)
     cats = [("Keyword coverage", ev.keyword_score, ev.weights.get("keyword_coverage", .4)),
             ("Section completeness", ev.section_score, ev.weights.get("section_completeness", .25)),
             ("Formatting & parsing", ev.format_score, ev.weights.get("formatting", .15)),
             ("Skills & experience", ev.skills_score, ev.weights.get("skills_experience", .2))]
-    return render_template("resume/ats_report.html", ev=ev, cats=cats, label=score_label(ev.overall_score))
+    return render_template("resume/ats_report.html", ev=ev, cats=cats, label=score_label(ev.overall_score),
+                           evidence=evidence, evidence_available=source_text is not None)
 
 
 @bp.route("/ats/<int:eval_id>/suggestions")

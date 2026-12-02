@@ -66,6 +66,17 @@
   </div>
 </div>
 
+<section class="card-glass tight mt-3" aria-labelledby="readiness-title">
+  <div class="card-title-row"><div><h2 class="h5 mb-1" id="readiness-title">Preparation readiness</h2><p class="small text-soft mb-0">Supplementary indicator · {{ readiness.version }}</p></div>
+    {% if readiness.score is not none %}<span class="score-pill">{{ readiness.score }} / 100</span>{% endif %}</div>
+  {% if readiness.score is not none %}
+    <div class="row g-2 mb-2" aria-label="Readiness components">
+      {% for part in readiness.components %}<div class="col-sm-4"><div class="small"><b>{{ {'ats':'Latest ATS estimate','interview':'Interview average','skills':'Latest skill coverage'}[part.key] }}</b><span class="float-end">{{ part.score|round|int }}%</span></div><div class="bar" role="progressbar" aria-valuenow="{{ part.score|round|int }}" aria-valuemin="0" aria-valuemax="100" aria-label="{{ part.key }} component"><span style="width:0" data-value="{{ part.score }}"></span></div></div>{% endfor %}
+    </div>
+  {% endif %}
+  <p class="small text-soft mb-0">{{ readiness.message }} Component weights: ATS 40%, interview 40%, skill coverage 20%, normalized over available results. Missing assessment types are omitted. This indicator does not predict hiring outcomes.</p>
+</section>
+
 <div class="card-glass tight mt-3">
   <div class="stepper" aria-label="Workflow progress">
     {% for label_, done, href in steps %}
@@ -99,6 +110,7 @@
   </div></div>
   <div class="col-lg-5"><div class="card-dark">
     <div class="card-title-row"><h2 class="h5 mb-0">Learning plan</h2><a class="small text-warning" href="{{ url_for('career.index') }}">Open →</a></div>
+    <a class="btn btn-outline-dark btn-sm mb-2" href="{{ url_for('career.plan') }}">Preparation schedule</a>
     {% if stats.recs_total %}
       <div class="stat mb-2"><span class="num">{{ stats.recs_done }}<small class="fs-5 muted"> / {{ stats.recs_total }}</small></span><span class="lbl">recommendations completed</span></div>
       <div class="bar"><span style="width:0" data-value="{{ (stats.recs_done / stats.recs_total * 100) }}"></span></div>

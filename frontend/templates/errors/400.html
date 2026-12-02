@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}Bad request{% endblock %}
+{% block content %}
+<section class="empty"><div class="big" aria-hidden="true">400</div><h1 class="h3">This request could not be accepted</h1><p>Check the address and try again.</p><a class="btn btn-dark" href="{{ url_for('dashboard.index') }}">Go to SmartPrep</a></section>
+{% endblock %}

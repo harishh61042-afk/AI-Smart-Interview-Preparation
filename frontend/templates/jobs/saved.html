@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "_macros.html" import empty %}
+{% block title %}Saved jobs{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">Career tools</div><h1>Saved jobs</h1><p>Your private saved listings. Availability can change, so verify each one at its source.</p></div><a class="btn btn-outline-dark" href="{{ url_for('jobs.index') }}">Search jobs</a></div>
+{% for job in jobs %}<article class="card-glass job-card mb-3"><div class="card-title-row"><div><h2 class="h5">{{ job.title }}</h2><p class="text-soft mb-0">{{ job.company or 'Company not listed' }}{% if job.location %} · {{ job.location }}{% endif %}</p></div><span class="pill-label">Saved {{ job.saved_at|d }}</span></div><div class="d-flex flex-wrap gap-2 mt-3"><a class="btn btn-yellow" href="{{ job.apply_url }}" target="_blank" rel="noopener noreferrer">Open source listing</a><form method="post" action="{{ url_for('jobs.delete_saved', job_id=job.id) }}" data-confirm="Remove this saved job?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-outline-dark" type="submit">Remove</button></form></div></article>{% else %}{{ empty('Jobs', 'No saved jobs yet', 'Use the Save job action on a live listing to keep it here.', url_for('jobs.index'), 'Search live jobs') }}{% endfor %}
+{% endblock %}

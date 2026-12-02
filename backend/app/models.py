@@ -7,7 +7,8 @@ Data-retention policy (also documented in README):
   to NULL / the row is only flagged deleted).
 * Deleting a USER ACCOUNT removes everything that belongs to that user.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+import uuid
 
 from flask_login import UserMixin
 from sqlalchemy.dialects import mysql
@@ -43,6 +44,9 @@ class User(UserMixin, TimestampMixin, db.Model):
     skill_gaps = db.relationship("SkillGapAnalysis", backref="user", cascade="all, delete-orphan", lazy="dynamic")
     sessions = db.relationship("InterviewSession", backref="user", cascade="all, delete-orphan", lazy="dynamic")
     recommendations = db.relationship("CareerRecommendation", backref="user", cascade="all, delete-orphan", lazy="dynamic")
+    saved_jobs = db.relationship("SavedJob", backref="user", cascade="all, delete-orphan", lazy="dynamic")
+    preparation_plans = db.relationship("PreparationPlan", backref="user", cascade="all, delete-orphan", lazy="dynamic")
+    resume_drafts = db.relationship("ResumeDraft", backref="user", cascade="all, delete-orphan", lazy="dynamic")
 
     def set_password(self, raw):
         self.password_hash = generate_password_hash(raw)
@@ -76,6 +80,10 @@ class Resume(TimestampMixin, db.Model):
     file_size = db.Column(db.Integer, nullable=False)
     version = db.Column(db.Integer, default=1, nullable=False)
     raw_text = db.Column(BigText)
+    extracted_text = db.Column(BigText)
+    extraction_method = db.Column(db.String(30))
+    extraction_quality = db.Column(db.Float)
+    extraction_warnings = db.Column(db.JSON)
     deleted_at = db.Column(db.DateTime, index=True)  # soft delete: file + text are wiped
 
     analysis = db.relationship("ResumeAnalysis", backref="resume", uselist=False, cascade="all, delete-orphan")
@@ -83,6 +91,20 @@ class Resume(TimestampMixin, db.Model):
     @property
     def is_deleted(self):
         return self.deleted_at is not None
+
+
+class ResumeDraft(db.Model):
+    """User-approved editable resume snapshot; each save creates a new immutable version."""
+    __tablename__ = "resume_drafts"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    draft_key = db.Column(db.String(36), nullable=False, default=lambda: str(uuid.uuid4()), index=True)
+    version = db.Column(db.Integer, nullable=False)
+    title = db.Column(db.String(150), nullable=False)
+    content = db.Column(db.JSON, nullable=False, default=dict)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    __table_args__ = (db.UniqueConstraint("draft_key", "version", name="uq_resume_draft_version"),)
 
 
 class ResumeAnalysis(TimestampMixin, db.Model):
@@ -304,3 +326,50 @@ class CareerRecommendation(TimestampMixin, db.Model):
     completed_at = db.Column(db.DateTime)
 
     __table_args__ = (db.UniqueConstraint("user_id", "source_key", name="uq_user_reco"),)
+
+
+class SavedJob(db.Model):
+    """A user's explicitly saved live listing. Fields are captured from the signed provider result."""
+    __tablename__ = "saved_jobs"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    source = db.Column(db.String(30), nullable=False)
+    external_id = db.Column(db.String(100), nullable=False)
+    title = db.Column(db.String(255), nullable=False)
+    company = db.Column(db.String(255))
+    location = db.Column(db.String(255))
+    apply_url = db.Column(db.String(1000), nullable=False)
+    published_at = db.Column(db.DateTime)
+    saved_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+
+    __table_args__ = (db.UniqueConstraint("user_id", "source", "external_id", name="uq_user_saved_job"),)
+
+
+class PreparationPlan(TimestampMixin, db.Model):
+    __tablename__ = "preparation_plans"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_role = db.Column(db.String(150), nullable=False)
+    target_date = db.Column(db.Date)
+    duration_days = db.Column(db.Integer, nullable=False)
+    daily_minutes = db.Column(db.Integer, nullable=False)
+    difficulty = db.Column(db.String(20), nullable=False)
+    method_version = db.Column(db.String(30), nullable=False, default="planner-v1")
+    tasks = db.relationship("PreparationTask", backref="plan", cascade="all, delete-orphan",
+                            order_by="PreparationTask.day_number, PreparationTask.id")
+
+
+class PreparationTask(db.Model):
+    __tablename__ = "preparation_tasks"
+    id = db.Column(db.Integer, primary_key=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey("preparation_plans.id", ondelete="CASCADE"), nullable=False, index=True)
+    day_number = db.Column(db.Integer, nullable=False)
+    category = db.Column(db.String(30), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    detail = db.Column(db.Text)
+    minutes = db.Column(db.Integer, nullable=False)
+    source_key = db.Column(db.String(160), nullable=False)
+    is_completed = db.Column(db.Boolean, default=False, nullable=False)
+    completed_at = db.Column(db.DateTime)
+
+    __table_args__ = (db.UniqueConstraint("plan_id", "source_key", name="uq_plan_task_source"),)

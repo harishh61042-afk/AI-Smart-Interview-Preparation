@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, empty, csrf %}
+{% block title %}Preparation planner{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">Career preparation</div><h1>Preparation planner</h1><p>Schedules are assembled from your saved skill gaps and interview results. This is a rules-based planner, not an AI-generated prediction.</p></div><a class="btn btn-outline-dark" href="{{ url_for('career.index') }}">Career roadmap</a></div>
+
+<div class="row g-3">
+  <div class="col-lg-4"><section class="card-glass"><h2 class="h5">Create a plan</h2><form method="post" data-loading="Building a plan from your saved results…">
+    {{ form.hidden_tag() }}
+    {{ field(form.target_role) }}
+    {{ field(form.duration_days) }}
+    {{ field(form.target_date, hint='Optional. The date helps you plan the schedule; it is not a reminder.') }}
+    {{ field(form.daily_minutes, hint='The plan schedules no more than two tasks each day.') }}
+    {{ field(form.difficulty) }}
+    <button class="btn btn-dark w-100" type="submit">Generate preparation plan</button>
+  </form><p class="form-hint mt-3 mb-0">New plans preserve earlier plans and completed work. No email or background reminders are sent.</p></section>
+    {% if plans %}<section class="card-glass mt-3"><h2 class="h6">Saved plans</h2>{% for plan in plans %}<a class="row-item" href="{{ url_for('career.plan', plan_id=plan.id) }}"><span class="grow"><b>{{ plan.target_role }}</b><span class="s">{{ plan.duration_days }} days · {{ plan.created_at|d }}</span></span><span class="pill-label">{{ plan.method_version }}</span></a>{% endfor %}</section>{% endif %}
+  </div>
+  <div class="col-lg-8">
+    {% if selected %}<section class="card-glass"><div class="card-title-row"><div><h2 class="h5 mb-1">{{ selected.target_role }} preparation schedule</h2><p class="small text-soft mb-0">{{ selected.duration_days }} days · {{ selected.daily_minutes }} minutes/day · {{ selected.difficulty|title }}{% if selected.target_date %} · Target date {{ selected.target_date.strftime('%d %b %Y') }}{% endif %}</p></div><span class="score-pill">{{ progress|round|int }}% complete</span></div>
+      <div class="bar mb-3" role="progressbar" aria-valuenow="{{ progress|round|int }}" aria-valuemin="0" aria-valuemax="100" aria-label="Preparation plan completion"><span style="width:0" data-value="{{ progress }}"></span></div>
+      <p class="small text-soft">Method {{ selected.method_version }}. Tasks use the current saved results at creation time. Editing or updating assessment results does not erase this plan.</p>
+      {% for day in range(1, selected.duration_days + 1) %}{% set day_tasks = selected.tasks|selectattr('day_number', 'equalto', day)|list %}
+        {% if day_tasks %}<section class="plan-day"><h3>Day {{ day }}</h3>{% for task in day_tasks %}<article class="row-item plan-task" id="task-{{ task.id }}"><div class="grow"><div class="t">{{ task.title }} {% if task.is_completed %}<span class="pill-label">Complete</span>{% endif %}</div><div class="s">{{ task.category|title }} · about {{ task.minutes }} minutes</div><p class="small mb-1">{{ task.detail }}</p></div>
+          <form method="post" action="{{ url_for('career.toggle_plan_task', plan_id=selected.id, task_id=task.id) }}">{{ csrf() }}<button class="btn btn-sm {{ 'btn-outline-dark' if task.is_completed else 'btn-dark' }}" type="submit">{{ 'Mark pending' if task.is_completed else 'Mark complete' }}</button></form>
+          <form method="post" action="{{ url_for('career.reschedule_plan_task', plan_id=selected.id, task_id=task.id) }}" class="reschedule-form">{{ csrf() }}<label class="visually-hidden" for="day-{{ task.id }}">Move {{ task.title }} to day</label><select id="day-{{ task.id }}" class="form-select form-select-sm" name="day">{% for option_day in range(1, selected.duration_days + 1) %}<option value="{{ option_day }}" {{ 'selected' if option_day == day }}>Move to day {{ option_day }}</option>{% endfor %}</select><button class="btn btn-sm btn-outline-dark" type="submit">Move</button></form>
+        </article>{% endfor %}</section>{% endif %}
+      {% endfor %}
+    </section>{% else %}{{ empty('Plan', 'No preparation plan yet', 'Run an ATS analysis or complete a mock interview, then generate a schedule from those results.') }}{% endif %}
+  </div>
+</div>
+{% endblock %}

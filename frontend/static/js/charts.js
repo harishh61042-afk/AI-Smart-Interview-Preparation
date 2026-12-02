@@ -4,8 +4,27 @@
   "use strict";
   if (!window.Chart) { return; }
   var YELLOW = "#f5c518", DARK = "#1c1d21", GREY = "#c9ccd6", SOFT = "rgba(255,216,74,.35)";
-  Chart.defaults.font.family = "Outfit, system-ui, sans-serif";
-  Chart.defaults.color = "#5b5f6b";
+  Chart.defaults.font.family = "system-ui, -apple-system, Segoe UI, sans-serif";
+  var charts = [];
+  function applyTheme() {
+    var dark = document.documentElement.dataset.theme === "dark";
+    var foreground = dark ? "#d0d2d8" : "#5b5f6b";
+    var grid = dark ? "rgba(255,255,255,.12)" : "rgba(0,0,0,.06)";
+    Chart.defaults.color = foreground;
+    charts.forEach(function (chart) {
+      chart.options.color = foreground;
+      if (chart.options.scales) {
+        Object.keys(chart.options.scales).forEach(function (key) {
+          var scale = chart.options.scales[key];
+          if (scale.ticks) { scale.ticks.color = foreground; }
+          if (scale.grid) { scale.grid.color = grid; }
+          if (scale.angleLines) { scale.angleLines.color = grid; }
+        });
+      }
+      chart.update("none");
+    });
+  }
+  window.addEventListener("smartprep:themechange", applyTheme);
 
   function build(canvas) {
     var cfg;
@@ -32,7 +51,8 @@
       config = { type: "doughnut", data: { labels: labels, datasets: [{ data: values, backgroundColor: cfg.colors || [YELLOW, "#ff8f80", "#9fb0f0"], borderColor: "#fff", borderWidth: 3 }] },
         options: { responsive: true, maintainAspectRatio: false, cutout: "68%", plugins: { legend: { display: true, position: "bottom" } } } };
     } else { return; }
-    new Chart(canvas, config);
+    charts.push(new Chart(canvas, config));
   }
   document.querySelectorAll("canvas[data-chart]").forEach(build);
+  applyTheme();
 })();

@@ -125,6 +125,7 @@ def test_another_user_cannot_answer_a_written_question(logged_in, second_client)
 
 def test_ai_feedback_is_used_for_written_answers_and_falls_back_on_error(logged_in, app, monkeypatch):
     app.config.update(AI_PROVIDER="openai", OPENAI_API_KEY="test-key")
+    logged_in.post("/profile/ai", data={"provider": "openai"})
     ok = {"relevance": 9, "completeness": 8, "communication": 7, "strengths": ["Well organised"], "weaknesses": ["Could be longer"],
           "suggestions": ["Add a result"], "sample_answer": "Model answer."}
     replies = iter([json.dumps(ok), "garbage"])

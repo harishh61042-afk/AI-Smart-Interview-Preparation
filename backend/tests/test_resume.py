@@ -81,7 +81,7 @@ def test_new_upload_creates_new_version(logged_in):
     assert sorted(r.version for r in Resume.query.all()) == [1, 2]
 
 
-@pytest.mark.parametrize("name,data", [("notes.txt", b"hello world" * 20), ("script.exe", b"MZ" + b"0" * 100),
+@pytest.mark.parametrize("name,data", [("script.exe", b"MZ" + b"0" * 100),
                                        ("empty.docx", b""), ("fake.pdf", b"this is not a pdf" * 10), ("fake.docx", b"not a zip file" * 10)])
 def test_invalid_files_are_rejected(logged_in, name, data):
     resp = upload(logged_in, data=data, filename=name)

@@ -5,7 +5,8 @@
 <div class="auth-wrap">
   <div class="card-glass">
     <h1 class="h3">Create your account</h1>
-    <p class="muted">Free. Your resumes and results stay private to you.</p>
+    <p class="muted">Create an account to keep your SmartPrep work together. Read how account and resume information is handled below.</p>
+    <p class="form-hint">Read our <a href="{{ url_for('dashboard.privacy') }}">Privacy Policy</a> and <a href="{{ url_for('dashboard.terms') }}">Terms</a> to understand how account and resume data is handled.</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.name, autocomplete='name', autofocus=true) }}

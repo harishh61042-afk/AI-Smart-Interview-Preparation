@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, empty %}
+{% block title %}Live job search{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">Career tools</div><h1>Live job search</h1><p>Search real listings from the configured provider. Resume matching is a skill coverage estimate, not a hiring probability.</p></div><a class="btn btn-outline-dark" href="{{ url_for('jobs.saved') }}">Saved jobs</a></div>
+
+<section class="card-glass mb-3" aria-labelledby="job-search-title">
+  <h2 class="h5" id="job-search-title">Find opportunities</h2>
+  <form method="get" action="{{ url_for('jobs.index') }}" class="row g-2 align-items-end">
+    <div class="col-md-5"><label class="form-label" for="jobQuery">Job title or keywords</label><input class="form-control" id="jobQuery" name="q" maxlength="100" value="{{ query }}" required placeholder="Example: Python internship"></div>
+    <div class="col-md-4"><label class="form-label" for="jobLocation">Location</label><input class="form-control" id="jobLocation" name="location" maxlength="100" value="{{ location }}" placeholder="City or region"></div>
+    <div class="col-md-2 form-check ms-md-2"><input class="form-check-input" type="checkbox" name="full_time" value="1" id="fullTime" {{ 'checked' if full_time }}><label class="form-check-label" for="fullTime">Full-time</label></div>
+    <div class="col-md-2"><button class="btn btn-dark w-100" type="submit" {{ 'disabled' if not configured }}>Search live jobs</button></div>
+  </form>
+  {% if not configured %}<p class="note mt-3 mb-0">Live search needs Adzuna app credentials in <code>backend/.env</code>. Manual job-description matching still works from <a href="{{ url_for('resume.upload') }}">Resume tools</a>.</p>{% endif %}
+  {% if error %}<p class="alert alert-warning mt-3 mb-0" role="status">{{ error }}</p>{% endif %}
+</section>
+
+{% if results %}
+  <p class="small text-soft">Source: Adzuna. Showing {{ results.jobs|length }} live results from page {{ results.page }}{% if results.total is number %} of {{ results.total }} provider-reported results{% endif %}. Retrieved {{ retrieval_time.strftime('%d %b %Y %H:%M UTC') }}. Listings may expire; verify details on the source site.</p>
+  {% if resume and insights %}
+  <section class="card-yellow mb-3" aria-labelledby="market-sample-title">
+    <h2 class="h5" id="market-sample-title">This search sample</h2><p class="small mb-2">Observed only in these {{ results.jobs|length }} retrieved descriptions. This is not a measure of the full job market.</p>
+    {% if insights.roles %}<p class="mb-1"><b>Common titles in this page:</b> {{ insights.roles|map(attribute=0)|join(', ') }}</p>{% endif %}
+    {% if insights.skills %}<p class="mb-1"><b>Skills in retrieved snippets:</b> {% for skill, n in insights.skills %}{{ skill }} ({{ n }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+    <p class="small mb-0">Personalization uses the latest active parsed resume and SmartPrep skill-gap logic. <a href="{{ url_for('dashboard.privacy') }}">Privacy details</a>.</p>
+  </section>
+  {% endif %}
+
+  <div class="job-list">
+  {% for job in results.jobs %}
+    <article class="card-glass job-card">
+      <div class="card-title-row"><div><h2 class="h5 mb-1">{{ job.title }}</h2><p class="text-soft mb-0">{{ job.company or 'Company not listed' }}{% if job.location %} · {{ job.location }}{% endif %}</p></div>
+        {% if job.match.coverage_pct is not none %}<span class="score-pill" title="Matched required skills divided by distinct skills detected in the listing">{{ job.match.coverage_pct|round|int }}% skills coverage</span>{% endif %}</div>
+      {% if job.published_at %}<p class="small text-soft">Published {{ job.published_at.strftime('%d %b %Y') }}{% if job.contract_time or job.contract_type %} · {{ job.contract_time.replace('_',' ') }} {{ job.contract_type }}{% endif %}</p>{% endif %}
+      {% if job.salary_min is not none or job.salary_max is not none %}<p class="small"><b>Salary from provider:</b> {{ job.salary_min if job.salary_min is not none else 'not listed' }} – {{ job.salary_max if job.salary_max is not none else 'not listed' }}{% if job.salary_predicted %} <span class="text-soft">(provider-estimated)</span>{% endif %}</p>{% endif %}
+      <p>{{ job.description or 'The provider did not include a description snippet. Open the source listing to review requirements.' }}</p>
+      {% if job.match.items %}<div class="job-skills"><b class="small">Matched skills:</b> {% for item in job.match.items if item.status == 'matched' %}<span class="chip match">{{ item.skill }}</span>{% else %}<span class="small text-soft">No matches detected.</span>{% endfor %}</div>
+        <div class="job-skills mt-2"><b class="small">Missing or related skills:</b> {% for item in job.match.items if item.status != 'matched' %}<span class="chip miss" title="{{ item.reason }}">{{ item.skill }}{% if item.status == 'related' %} · related{% endif %}</span>{% else %}<span class="small text-soft">None detected in this description.</span>{% endfor %}</div>
+      {% elif job.match.message %}<p class="small text-soft">{{ job.match.message }}</p>{% endif %}
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        {% if job.apply_url %}<a class="btn btn-yellow" href="{{ job.apply_url }}" target="_blank" rel="noopener noreferrer">View listing / Apply</a>{% else %}<span class="small text-soft">Provider did not return a validated application link.</span>{% endif %}
+        {% if job.save_token and job.id not in saved_ids %}<form method="post" action="{{ url_for('jobs.save') }}">{{ csrf() }}<input type="hidden" name="job_token" value="{{ job.save_token }}"><input type="hidden" name="q" value="{{ query }}"><input type="hidden" name="location" value="{{ location }}"><input type="hidden" name="page" value="{{ page }}"><button class="btn btn-outline-dark" type="submit">Save job</button></form>{% elif job.id in saved_ids %}<span class="pill-label">Saved</span>{% endif %}
+        <a class="adzuna-attribution" href="https://www.adzuna.in/" target="_blank" rel="noopener noreferrer">Adzuna</a>
+      </div>
+    </article>
+  {% else %}{{ empty('Jobs', 'No live listings found', 'Try a broader title or location, or use manual job-description analysis.') }}{% endfor %}
+  </div>
+  {% if results.jobs and page > 1 %}<a class="btn btn-outline-dark mt-3" href="{{ url_for('jobs.index', q=query, location=location, page=page-1, full_time=1 if full_time else None) }}">Previous page</a>{% endif %}
+  {% if results.jobs|length == 20 %}<a class="btn btn-outline-dark mt-3" href="{{ url_for('jobs.index', q=query, location=location, page=page+1, full_time=1 if full_time else None) }}">Next page</a>{% endif %}
+{% elif not query %}
+  <div class="note">Search a role to retrieve current listings. Internship searches can include “internship” in the title or keywords.</div>
+{% endif %}
+{% endblock %}

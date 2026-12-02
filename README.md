@@ -53,7 +53,7 @@ Flask is told where the frontend lives in `app/__init__.py` (`template_folder` /
 
 ## Windows setup (PowerShell) – run everything from the `backend` folder
 ```powershell
-cd C:\path\to\smartprep\backend
+Set-Location -LiteralPath (Join-Path (Get-Location) 'backend')
 code ..
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope Process Bypass
@@ -65,12 +65,17 @@ flask --app run init-db
 python run.py
 start http://127.0.0.1:5000
 ```
-**Already have a database from the previous version (v3)?** Keep your data and add the new written-answer columns:
+**Already have a database from the previous version (v3)?** Keep your data and add the new interview columns:
 ```powershell
 flask --app run upgrade-db        # adds only missing columns; safe to run twice; nothing is deleted
 ```
 (Manual alternative in MySQL Workbench: run `database\migration_written.sql` once. Databases older than the multiple-choice update also need `database\migration_mcq.sql` first. Interviews already taken stay readable.)
 Tests (in-memory SQLite, never your MySQL data): run `pytest` from the `backend` folder.
+
+## Responsive and phone testing
+The shared pages were checked in Edge at widths from 320 to 2560 pixels, including landscape, with a disposable in-memory SQLite account. See [responsive results](docs/RESPONSIVE_TEST_REPORT.md), [bug fixes](docs/BUG_FIX_REPORT.md), [performance measurements](docs/PERFORMANCE_REPORT.md) and [deployment/mobile instructions](docs/DEPLOYMENT_GUIDE.md). The project includes `backend/start.ps1` for local startup and `backend/start.ps1 -Lan` for trusted Private Wi-Fi testing; LAN mode requires the restricted firewall setup described in the deployment guide.
+
+Current local Wi-Fi test address: `http://10.148.96.78:5000`. Both devices must be on the same trusted Wi-Fi and the laptop must remain on. The URL uses HTTP, so browser microphone features may be unavailable on the phone; use typing or a separately approved HTTPS deployment for voice input. The physical phone was not available for direct verification.
 
 ## Using the microphone
 On a written question press **Speak your answer**; the browser asks for microphone permission the first time. Speak, press the button again to stop, then edit the text if needed and press **Submit answer**. It uses the browser's built-in speech recognition, so it works in **Chrome and Edge** (Chrome sends the audio to Google's speech service; the app itself never stores audio, only the final text). In browsers without it (e.g. Firefox) the button is disabled with a message and typing still works. Open the app at `http://127.0.0.1:5000` (or HTTPS) so the browser allows the microphone.
@@ -86,15 +91,28 @@ Register → upload a DOCX/PDF resume → paste a job description → show ATS s
 * *Tables missing* – run `flask --app run init-db`.
 * *`Unknown column ...` (for example `interview_questions.kind` or `users.name`)* – the tables in MySQL are older than the code. Either run `flask --app run upgrade-db`, or (only if the data is disposable) drop and recreate the database and run `init-db`.
 * *`Unknown database`* – the name in `.env` (`MYSQL_DATABASE=smart_interview_db`) must match a database that exists; create it with `database\schema.sql` or `CREATE DATABASE smart_interview_db;`.
-* *"No readable text" / scanned PDF* – scanned PDFs are read with OCR when Tesseract is installed (see **OCR for scanned PDFs** below); otherwise use a text-based PDF or DOCX.
-* *Charts/styles missing* – Bootstrap, Chart.js and the Outfit font load from CDNs, so internet is needed in the browser.
+* *"No readable text" / scanned PDF* – see **Resume file formats and extraction** below. TXT and image-only formats depend on local capabilities shown on the Upload page.
+* *Charts/styles missing* – Bootstrap and Chart.js are served from the local `frontend/static/vendor` assets. The interface uses the system font stack and does not need a font CDN.
 * *Production* – don't use `python run.py`; use a WSGI server (e.g. waitress), HTTPS, `SESSION_COOKIE_SECURE=True`, a strong `FLASK_SECRET_KEY`, and Redis for rate limits.
+
+## Privacy, terms and help pages
+The public `/privacy`, `/terms`, `/cookies` and `/help` pages describe the current application behavior. They are implementation drafts and require owner/legal review for the deployment jurisdiction. External AI remains opt-in per login session when a provider is configured. Browser speech recognition may process audio through the browser provider; SmartPrep stores the resulting answer text only. There is no analytics or advertising tracker in the current application.
+
+The shared navigation includes a page-only search, system-aware light/dark theme control, skip link, and back-to-top button. Theme selection is stored in browser local storage. Dark mode, print styling and legal pages do not change ATS or interview calculations.
 
 ## OCR for scanned PDFs (optional)
 1. `pip install -r requirements.txt` (adds `pytesseract`, `Pillow`, `reportlab`).
 2. Install the **Tesseract** program. Windows: download the installer from https://github.com/UB-Mannheim/tesseract/wiki and keep the default folder (`C:\Program Files\Tesseract-OCR`). The app finds it automatically; if not, set `TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe` in `.env`.
 3. Restart `python run.py`. The Upload page tells you whether OCR is ready. Turn it off with `OCR_ENABLED=false`.
-Only the first 4 pages (`OCR_MAX_PAGES`) are read. Without Tesseract the app still works; scanned PDFs just get a clear message.
+Only sparse/scanned pages are OCR processed (up to `OCR_MAX_PAGES`). Without Tesseract the app still works; scanned PDFs and image uploads get a clear message.
+
+## Resume file formats and extraction
+
+PDF, DOCX, and plain TXT are available by default. TXT accepts UTF-8, UTF-16, and common Windows text encodings. JPG/JPEG/PNG are offered only when Tesseract OCR is ready. Legacy DOC is offered only when LibreOffice is installed and detected; on Windows set `LIBREOFFICE_PATH` to the full path to `soffice.exe` in `.env` if it is not on PATH. Download LibreOffice from https://www.libreoffice.org/download/ and restart SmartPrep.
+
+Scanned PDF pages and image resumes use local Tesseract OCR. Image pages are limited to 25 megapixels. OCR text is editable before an ATS evaluation; the original extraction is kept separately. After an ATS run the corrected text is locked for that resume version so historical evidence remains stable. TXT and image extractions cannot reliably reveal the original document layout, so formatting checks should be treated as text heuristics.
+
+If you deploy an existing database, run `flask --app run upgrade-db` from `backend` to add the extraction metadata columns. The migration adds columns only and preserves existing resume rows and reports.
 
 ## ATS report downloads
 The ATS report page has **Download PDF** (formatted report, built with ReportLab) and a plain `.txt` version.

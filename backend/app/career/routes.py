@@ -1,13 +1,16 @@
 """Module 5: career & learning recommendations built from the other modules' results."""
 from collections import defaultdict
+from datetime import timedelta
 
-from flask import Blueprint, flash, redirect, render_template, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from ..extensions import db, limiter
-from ..forms import EmptyForm
-from ..models import AnswerEvaluation, CareerRecommendation, InterviewAnswer, InterviewQuestion, InterviewSession, utcnow
+from ..forms import EmptyForm, PreparationPlanForm
+from ..models import (AnswerEvaluation, CareerRecommendation, InterviewAnswer, InterviewQuestion, InterviewSession,
+                      PreparationPlan, PreparationTask, utcnow)
 from ..services.career_recommender import CATEGORY_LABELS, PRIORITY_ORDER, build_recommendations, build_roadmap
+from ..services.github_portfolio import GitHubPortfolioError, analyze_public_portfolio
 from ..services.skill_analyzer import flat_skills
 from ..utils import completed_sessions, get_owned_or_404, latest_evaluation, latest_resume
 
@@ -119,3 +122,112 @@ def toggle(rec_id):
     rec.completed_at = utcnow() if rec.is_completed else None
     db.session.commit()
     return redirect(url_for("career.index") + f"#rec-{rec.id}")
+
+
+def _plan_tasks(profile, duration_days, daily_minutes):
+    """Build a modest schedule from saved skill-gap/interview evidence and existing next steps."""
+    pool = []
+    for missing in profile.get("missing", [])[:6]:
+        pool.append(("skill", f"Study {missing['skill']}",
+                     missing.get("learning_topic") or f"Review the fundamentals of {missing['skill']}.",
+                     f"skill:{missing['skill'].lower()}"))
+        if missing.get("practice_idea"):
+            pool.append(("practice", f"Practise {missing['skill']}", missing["practice_idea"],
+                         f"practice:{missing['skill'].lower()}"))
+    for weak in (profile.get("interview") or {}).get("weak_topics", [])[:5]:
+        missing = ", ".join((weak.get("missing") or [])[:3])
+        pool.append(("interview", f"Practise {weak['topic']}",
+                     f"Your recent average was {weak['avg']}/10. Review the topic and answer a fresh question." +
+                     (f" Revisit: {missing}." if missing else ""), f"topic:{weak['topic'].lower()}"))
+    if profile.get("ats"):
+        pool.append(("resume", "Review your resume against the target role",
+                     "Check the saved ATS explanation and only add evidence for skills you genuinely have.", "resume:review"))
+    if profile.get("interview"):
+        pool.append(("interview", "Complete a focused mock interview",
+                     "Choose the weakest topic from your saved results and review the question feedback.", "interview:mock"))
+    if not pool:
+        pool.append(("foundation", "Set up your preparation baseline",
+                     "Upload a resume and complete a job-description analysis to personalize future activities.", "baseline"))
+
+    tasks = []
+    daily_slots = max(1, min(2, daily_minutes // 30))
+    for day in range(1, duration_days + 1):
+        for slot in range(daily_slots):
+            category, title, detail, source = pool[((day - 1) * daily_slots + slot) % len(pool)]
+            key = f"d{day}:{slot}:{source}"
+            tasks.append(PreparationTask(day_number=day, category=category, title=title, detail=detail,
+                                         minutes=max(10, daily_minutes // daily_slots), source_key=key))
+    return tasks
+
+
+@bp.route("/plan", methods=["GET", "POST"])
+@login_required
+def plan():
+    form = PreparationPlanForm()
+    if current_user.target_role and request.method == "GET":
+        form.target_role.data = current_user.target_role
+    plans = PreparationPlan.query.filter_by(user_id=current_user.id).order_by(PreparationPlan.created_at.desc()).limit(20).all()
+    if form.validate_on_submit():
+        profile = collect_profile(current_user)
+        if not profile.get("ats") and not profile.get("interview"):
+            flash("Complete a resume analysis or mock interview first so the schedule uses real preparation evidence.", "warning")
+            return redirect(url_for("career.plan"))
+        row = PreparationPlan(user_id=current_user.id, target_role=form.target_role.data.strip(),
+                              target_date=form.target_date.data, duration_days=form.duration_days.data,
+                              daily_minutes=form.daily_minutes.data, difficulty=form.difficulty.data)
+        row.tasks = _plan_tasks(profile, row.duration_days, row.daily_minutes)
+        db.session.add(row)
+        db.session.commit()
+        flash("Preparation plan created from your saved skill and interview results.", "success")
+        return redirect(url_for("career.plan", plan_id=row.id))
+    selected_id = request.args.get("plan_id", type=int)
+    selected = next((p for p in plans if p.id == selected_id), plans[0] if plans else None)
+    progress = (sum(t.is_completed for t in selected.tasks) / len(selected.tasks) * 100) if selected and selected.tasks else 0
+    return render_template("career/plan.html", form=form, plans=plans, selected=selected, progress=progress)
+
+
+@bp.post("/plan/<int:plan_id>/task/<int:task_id>/toggle")
+@login_required
+def toggle_plan_task(plan_id, task_id):
+    plan_row = PreparationPlan.query.filter_by(id=plan_id, user_id=current_user.id).first_or_404()
+    task = next((item for item in plan_row.tasks if item.id == task_id), None)
+    if task is None:
+        abort(404)
+    task.is_completed = not task.is_completed
+    task.completed_at = utcnow() if task.is_completed else None
+    db.session.commit()
+    return redirect(url_for("career.plan", plan_id=plan_id) + f"#task-{task.id}")
+
+
+@bp.post("/plan/<int:plan_id>/task/<int:task_id>/reschedule")
+@login_required
+def reschedule_plan_task(plan_id, task_id):
+    plan_row = PreparationPlan.query.filter_by(id=plan_id, user_id=current_user.id).first_or_404()
+    task = next((item for item in plan_row.tasks if item.id == task_id), None)
+    if task is None:
+        abort(404)
+    day = request.form.get("day", type=int)
+    if day is None or not 1 <= day <= plan_row.duration_days:
+        abort(400)
+    task.day_number = day
+    db.session.commit()
+    flash("Task moved to the selected day. Completion history was preserved.", "info")
+    return redirect(url_for("career.plan", plan_id=plan_id) + f"#task-{task.id}")
+
+
+@bp.route("/portfolio", methods=["GET", "POST"])
+@login_required
+@limiter.limit("3 per hour", methods=["POST"])
+def portfolio():
+    username = (request.form.get("username") or "").strip()[:39] if request.method == "POST" else ""
+    result, error = None, None
+    if request.method == "POST":
+        try:
+            result = analyze_public_portfolio(username)
+            resume = latest_resume()
+            owned = set(flat_skills(resume.analysis.skills)) if resume and resume.analysis else set()
+            languages = {name.casefold() for name, _count in result["languages"]}
+            result["resume_alignment"] = sorted(owned & languages)
+        except GitHubPortfolioError as exc:
+            error = str(exc)
+    return render_template("career/portfolio.html", result=result, error=error, username=username)
