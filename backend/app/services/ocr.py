@@ -24,7 +24,7 @@ def _resolve_cmd(cmd):
         return cmd
     if os.name == "nt" and os.path.exists(_WINDOWS_DEFAULT):
         return _WINDOWS_DEFAULT
-    return None
+    return "tesseract"
 
 
 @lru_cache(maxsize=4)
@@ -34,9 +34,7 @@ def _status(cmd):
         from PIL import Image  # noqa: F401
     except ImportError:
         return False, "Install the Python packages with: pip install pytesseract pillow"
-    resolved = _resolve_cmd(cmd)
-    if resolved:
-        pytesseract.pytesseract.tesseract_cmd = resolved
+    pytesseract.pytesseract.tesseract_cmd = _resolve_cmd(cmd)
     try:
         pytesseract.get_tesseract_version()
     except Exception:
@@ -67,9 +65,7 @@ def _render_pages(path, dpi, max_pages):
 def ocr_pdf(path, max_pages=4, dpi=200, lang="eng", cmd=None, timeout=45):
     """Read text from the first `max_pages` pages of a scanned PDF."""
     import pytesseract
-    resolved = _resolve_cmd(cmd)
-    if resolved:
-        pytesseract.pytesseract.tesseract_cmd = resolved
+    pytesseract.pytesseract.tesseract_cmd = _resolve_cmd(cmd)
     chunks = []
     try:
         for image in _render_pages(path, dpi, max_pages):
@@ -89,14 +85,12 @@ def ocr_image(path, lang="eng", cmd=None, timeout=45):
     """OCR a single image and return text with mean word confidence (0..100)."""
     import pytesseract
     from PIL import Image, ImageOps, ImageEnhance
-    resolved = _resolve_cmd(cmd)
-    if resolved:
-        pytesseract.pytesseract.tesseract_cmd = resolved
+    pytesseract.pytesseract.tesseract_cmd = _resolve_cmd(cmd)
     try:
         with Image.open(path) as source:
-            image = ImageOps.exif_transpose(source).convert("RGB")
-            if image.width * image.height > 25_000_000:
+            if source.width * source.height > 25_000_000:
                 raise OCRError("the image is too large to process")
+            image = ImageOps.exif_transpose(source).convert("RGB")
             image.thumbnail((2600, 2600), Image.Resampling.LANCZOS)
             image = ImageOps.autocontrast(image.convert("L"))
             image = ImageEnhance.Contrast(image).enhance(1.15)
@@ -119,9 +113,7 @@ def ocr_pdf_pages(path, indices, dpi=200, lang="eng", cmd=None, timeout=45):
     import fitz
     import pytesseract
     from PIL import Image
-    resolved = _resolve_cmd(cmd)
-    if resolved:
-        pytesseract.pytesseract.tesseract_cmd = resolved
+    pytesseract.pytesseract.tesseract_cmd = _resolve_cmd(cmd)
     output = {}
     try:
         with fitz.open(path) as doc:

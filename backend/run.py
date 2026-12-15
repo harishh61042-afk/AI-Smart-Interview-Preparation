@@ -3,6 +3,7 @@ import click
 
 from app import create_app
 from app.extensions import db
+from app.migrations import initialize_schema
 
 app = create_app()
 
@@ -11,17 +12,15 @@ app = create_app()
 def init_db():
     """Create all database tables (new databases)."""
     with app.app_context():
-        db.create_all()
+        initialize_schema(db)
     click.echo("Database tables created.")
 
 
 @app.cli.command("upgrade-db")
 def upgrade_db():
     """Add the new multiple-choice interview columns to an EXISTING database. Keeps all data; safe to run twice."""
-    from app.migrations import upgrade_schema
     with app.app_context():
-        db.create_all()                      # creates any table that does not exist yet (never touches existing ones)
-        added = upgrade_schema(db.engine)
+        added = initialize_schema(db)
     if added:
         click.echo("Added columns: " + ", ".join(added))
     else:

@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: smartprep
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: deploy/render
+    autoDeployTrigger: commit
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: FLASK_SECRET_KEY
+        generateValue: true
+      - key: TIDB_HOST
+        sync: false
+      - key: TIDB_USER
+        sync: false
+      - key: TIDB_PASSWORD
+        sync: false
+      - key: TIDB_DATABASE
+        sync: false
+      - key: TIDB_PORT
+        value: "4000"
+      - key: AI_PROVIDER
+        value: local
+      - key: OCR_ENABLED
+        value: "true"

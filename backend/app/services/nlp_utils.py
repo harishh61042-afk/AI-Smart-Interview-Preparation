@@ -8,21 +8,21 @@ import re
 from collections import Counter
 from functools import lru_cache
 
-try:  # pragma: no cover - exercised implicitly
-    from nltk.stem import PorterStemmer
+def _fallback_stem(word):
+    for suffix in ("ingly", "edly", "ing", "ed", "es", "s", "ly"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            return word[: -len(suffix)]
+    return word
 
-    _stemmer = PorterStemmer()
 
-    def _stem_word(word):
-        return _stemmer.stem(word)
+@lru_cache(maxsize=1)
+def _stemmer():
+    try:
+        from nltk.stem import PorterStemmer
 
-except Exception:  # pragma: no cover - only when NLTK is not installed
-
-    def _stem_word(word):
-        for suffix in ("ingly", "edly", "ing", "ed", "es", "s", "ly"):
-            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
-                return word[: -len(suffix)]
-        return word
+        return PorterStemmer().stem
+    except Exception:  # pragma: no cover - only when NLTK is not installed
+        return _fallback_stem
 
 
 STOPWORDS = frozenset(
@@ -72,7 +72,7 @@ def tokenize(text):
 
 @lru_cache(maxsize=50000)
 def stem(word):
-    return _stem_word(word.lower())
+    return _stemmer()(word.lower())
 
 
 def content_words(text):

@@ -8,9 +8,6 @@ overall = w1*keyword + w2*sections + w3*formatting + w4*skills_experience
 """
 from collections import Counter
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-
 from .resume_parser import experience_indicators
 from .skill_analyzer import SKILLS, count_skill_mentions
 from .skills_data import IMPLIES, SOFT
@@ -34,6 +31,9 @@ def clamp(value, low=0.0, high=100.0):
 
 def tfidf_cosine(resume_text, jd_text):
     """TF-IDF cosine similarity (0-1) between the resume and the job description."""
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
     try:
         vec = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), sublinear_tf=True)
         matrix = vec.fit_transform([resume_text or "", jd_text or ""])

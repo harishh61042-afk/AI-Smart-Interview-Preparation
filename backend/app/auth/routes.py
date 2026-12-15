@@ -6,6 +6,7 @@ from ..extensions import db, limiter
 from ..forms import ChangePasswordForm, DeleteAccountForm, LoginForm, ProfileForm, RegisterForm
 from ..models import User
 from ..utils import is_safe_next, remove_file
+from ..resume import storage
 
 bp = Blueprint("auth", __name__)
 
@@ -113,7 +114,11 @@ def delete_account():
     form = DeleteAccountForm()
     if form.validate_on_submit() and current_user.check_password(form.password.data):
         user = db.session.get(User, current_user.id)
-        files = [r.stored_filename for r in user.resumes if not r.is_deleted]
+        if storage.uses_database():
+            storage.remove(user.id)
+            files = []
+        else:
+            files = [r.stored_filename for r in user.resumes if not r.is_deleted]
         logout_user()
         db.session.delete(user)
         db.session.commit()

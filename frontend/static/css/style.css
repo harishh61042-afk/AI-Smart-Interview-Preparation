@@ -123,6 +123,10 @@ pre, code { overflow-wrap: anywhere; }
 .form-label { font-weight: 500; font-size: .88rem; margin-bottom: 6px; }
 .form-control, .form-select { border-radius: 16px; border: 1.5px solid rgba(23, 24, 28, .12); background: rgba(255, 255, 255, .9); padding: .7rem 1rem; }
 .form-control:focus, .form-select:focus { border-color: var(--dark); box-shadow: 0 0 0 4px rgba(255, 216, 74, .55); background: #fff; }
+.password-field { position: relative; }
+.password-field .form-control { padding-right: 5.25rem; }
+.password-toggle { position: absolute; top: 50%; right: .55rem; transform: translateY(-50%); border: 0; border-radius: 999px; padding: .35rem .65rem; background: transparent; color: var(--ink-soft); font: inherit; font-size: .85rem; font-weight: 600; }
+.password-toggle:hover { background: var(--yellow-soft); color: var(--ink); }
 textarea.form-control { border-radius: 18px; }
 .form-hint { font-size: .8rem; color: var(--ink-faint); margin-top: 4px; }
 .invalid-feedback { font-size: .82rem; }

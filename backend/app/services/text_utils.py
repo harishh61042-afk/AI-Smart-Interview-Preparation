@@ -4,18 +4,24 @@ NLTK is used for tokenising/stemming. Only NLTK components that need NO extra da
 download (regexp tokenizer, Porter stemmer) are used so the project runs offline.
 """
 import re
+from functools import lru_cache
 
-try:
-    from nltk.stem import PorterStemmer
-    from nltk.tokenize import RegexpTokenizer
+_TOKEN_PATTERN = r"[A-Za-z][A-Za-z0-9+#.]*[A-Za-z0-9+#]|[A-Za-z]"
 
-    _stemmer = PorterStemmer()
-    _tokenizer = RegexpTokenizer(r"[A-Za-z][A-Za-z0-9+#.]*[A-Za-z0-9+#]|[A-Za-z]")
-    _tokenize = _tokenizer.tokenize
-    _stem = _stemmer.stem
-except Exception:  # NLTK missing: fall back to a tiny regex implementation
-    _tokenize = re.compile(r"[A-Za-z][A-Za-z0-9+#.]*[A-Za-z0-9+#]|[A-Za-z]").findall
-    _stem = lambda w: re.sub(r"(ing|ed|es|s)$", "", w) if len(w) > 4 else w
+
+def _fallback_stem(word):
+    return re.sub(r"(ing|ed|es|s)$", "", word) if len(word) > 4 else word
+
+
+@lru_cache(maxsize=1)
+def _nlp_functions():
+    try:
+        from nltk.stem import PorterStemmer
+        from nltk.tokenize import RegexpTokenizer
+
+        return RegexpTokenizer(_TOKEN_PATTERN).tokenize, PorterStemmer().stem
+    except Exception:  # NLTK missing: fall back to a tiny regex implementation
+        return re.compile(_TOKEN_PATTERN).findall, _fallback_stem
 
 STOPWORDS = set(
     """
@@ -54,11 +60,13 @@ def normalize_text(text):
 
 
 def tokens(text):
-    return [t.lower() for t in _tokenize(text or "")]
+    tokenize, _ = _nlp_functions()
+    return [t.lower() for t in tokenize(text or "")]
 
 
 def stem(word):
-    return _stem(word.lower())
+    _, stem_word = _nlp_functions()
+    return stem_word(word.lower())
 
 
 def content_stems(text, drop_generic=False):

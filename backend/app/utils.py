@@ -1,6 +1,7 @@
 """Helpers shared by the route modules: ownership checks, latest-record lookups, file handling."""
 import os
 import uuid
+import mimetypes
 
 from flask import abort, current_app
 from flask_login import current_user
@@ -49,7 +50,38 @@ def upload_path(stored_filename):
     return os.path.join(current_app.config["UPLOAD_FOLDER"], secure_filename(stored_filename))
 
 
+def _blob_path(stored_filename):
+    # Only server-generated UUID filenames reach this helper.
+    return f"resumes/{secure_filename(stored_filename)}"
+
+
+def save_resume_file(stored_filename, data):
+    """Persist a resume privately and keep a temporary/local copy for parsing."""
+    path = upload_path(stored_filename)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if current_app.config.get("RESUME_STORAGE") == "vercel_blob":
+        from vercel.blob import sync as blob
+        content_type = mimetypes.guess_type(stored_filename)[0] or "application/octet-stream"
+        blob.put_blob(_blob_path(stored_filename), data, access="private", content_type=content_type,
+                      cache_control_max_age=0)
+    with open(path, "wb") as fh:
+        fh.write(data)
+    return path
+
+
+def read_resume_file(stored_filename):
+    """Load the owner's private resume from Blob or the local development folder."""
+    if current_app.config.get("RESUME_STORAGE") == "vercel_blob":
+        from vercel.blob import sync as blob
+        return blob.get_blob(_blob_path(stored_filename), access="private").body
+    with open(upload_path(stored_filename), "rb") as fh:
+        return fh.read()
+
+
 def remove_file(stored_filename):
+    if current_app.config.get("RESUME_STORAGE") == "vercel_blob":
+        from vercel.blob import sync as blob
+        blob.delete_blob(_blob_path(stored_filename))
     try:
         os.remove(upload_path(stored_filename))
     except OSError:

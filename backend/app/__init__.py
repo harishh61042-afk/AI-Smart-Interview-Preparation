@@ -5,9 +5,10 @@ import re
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from flask import Flask, abort, flash, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, flash, redirect, render_template, request, url_for
 from markupsafe import Markup, escape
 from urllib.parse import urlsplit
+from werkzeug.exceptions import SecurityError
 
 from config import FRONTEND_DIR, Config
 from .extensions import csrf, db, limiter, login_manager
@@ -19,6 +20,17 @@ def create_app(config_object=Config):
     app = Flask(__name__, template_folder=os.path.join(FRONTEND_DIR, "templates"),
                 static_folder=os.path.join(FRONTEND_DIR, "static"), static_url_path="/static")
     app.config.from_object(config_object)
+
+    if app.config.get("PRODUCTION") and not app.config.get("SECRET_KEY"):
+        raise RuntimeError("FLASK_SECRET_KEY must be set in production.")
+    if os.environ.get("VERCEL") and app.config.get("PRODUCTION"):
+        db_host = (os.environ.get("TIDB_HOST") or os.environ.get("MYSQL_HOST") or "").strip().lower()
+        if not db_host or db_host in {"127.0.0.1", "localhost", "::1"}:
+            raise RuntimeError("Set the hosted MySQL connection variables before deploying SmartPrep to Vercel.")
+        if app.config.get("RESUME_STORAGE") == "vercel_blob" and not any(
+            os.environ.get(name) for name in ("BLOB_READ_WRITE_TOKEN", "VERCEL_BLOB_READ_WRITE_TOKEN", "VERCEL_OIDC_TOKEN")
+        ):
+            raise RuntimeError("Connect a private Vercel Blob store before deploying SmartPrep to Vercel.")
 
     @app.before_request
     def enforce_configured_hosts():
@@ -32,6 +44,19 @@ def create_app(config_object=Config):
                 abort(400)
 
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
+    if app.config.get("PRODUCTION"):
+        @app.after_request
+        def security_headers(response):
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+            response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+            response.headers.setdefault("Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+            response.headers.setdefault("Content-Security-Policy",
+                                        "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'")
+            if request.is_secure:
+                response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+            return response
 
     db.init_app(app)
     login_manager.init_app(app)
@@ -58,7 +83,8 @@ def create_app(config_object=Config):
 
 def _configure_logging(app):
     """Log to logs/app.log. Never log passwords, API keys or resume text."""
-    if app.config.get("TESTING"):
+    # Vercel's deployed function filesystem is read-only; use its captured stdout logs.
+    if app.config.get("TESTING") or os.environ.get("VERCEL") or not app.config.get("LOG_FOLDER"):
         return
     os.makedirs(app.config["LOG_FOLDER"], exist_ok=True)
     handler = RotatingFileHandler(os.path.join(app.config["LOG_FOLDER"], "app.log"),
@@ -70,7 +96,9 @@ def _configure_logging(app):
 
 def _register_error_handlers(app):
     @app.errorhandler(400)
-    def bad_request(_e):
+    def bad_request(error):
+        if isinstance(error, SecurityError):
+            return Response("The request could not be accepted.\n", status=400, mimetype="text/plain")
         return render_template("errors/400.html"), 400
 
     @app.errorhandler(403)
