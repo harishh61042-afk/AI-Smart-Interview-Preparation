@@ -21,7 +21,9 @@ from ..services.resume_parser import (ResumeParseError, analyze_resume, assess_p
 from ..services.resume_suggestions import ai_rewrite_suggestions, generate_suggestions
 from ..services.resume_explanations import matched_keyword_evidence
 from ..services.skill_analyzer import analyze_skill_gap, with_soft_skills
-from ..utils import (active_resumes, get_owned_or_404, latest_evaluation, new_stored_filename, remove_file, upload_path)
+from ..utils import (active_resumes, get_owned_or_404, latest_evaluation, new_stored_filename, read_resume_file,
+                     remove_file, save_resume_file)
+from . import storage
 
 log = logging.getLogger(__name__)
 bp = Blueprint("resume", __name__)
@@ -79,19 +81,24 @@ def _save_and_parse(file):
         flash("That file is too large. The maximum size is 5 MB.", "danger")
         return None
     stored = new_stored_filename(ext)
-    path = upload_path(stored)
+    database_storage = storage.uses_database()
     try:
         validate_upload_bytes(data, ext)
-        with open(path, "wb") as fh:  # stored under a random name, never executed
-            fh.write(data)
-        text, meta = extract_text_meta(path, ext, _ocr_options())
+        if database_storage:
+            with storage.temporary_original(stored, data) as path:
+                text, meta = extract_text_meta(path, ext, _ocr_options())
+        else:
+            path = save_resume_file(stored, data)
+            text, meta = extract_text_meta(path, ext, _ocr_options())
         info = analyze_resume(text)
     except ResumeParseError as exc:
-        remove_file(stored)
+        if not database_storage:
+            remove_file(stored)
         flash(str(exc), "danger")
         return None
     except Exception:  # unexpected parser failure: never leave the file behind
-        remove_file(stored)
+        if not database_storage:
+            remove_file(stored)
         log.exception("Resume parsing failed")
         flash("Something went wrong while reading this resume. Please try another file.", "danger")
         return None
@@ -104,8 +111,21 @@ def _save_and_parse(file):
     resume.analysis = ResumeAnalysis(**{k: info[k] for k in (
         "candidate_name", "email", "phone", "word_count", "sections", "education", "experience", "projects",
         "certifications", "skills", "soft_skills", "keywords", "format_checks")})
-    db.session.add(resume)
-    db.session.commit()
+    try:
+        if database_storage:
+            storage.store(resume, data)
+        else:
+            db.session.add(resume)
+        db.session.commit()
+    except storage.StorageFull:
+        db.session.rollback()
+        flash("Resume storage is full. Delete a previous upload or try again later.", "warning")
+        return None
+    except Exception:
+        db.session.rollback()
+        if not database_storage:
+            remove_file(stored)
+        raise
     if meta["ocr_used"]:
         flash("Text was read with OCR. OCR can make mistakes; review the extracted text before analysis.", "info")
     quality = assess_parse_quality(info["sections"], info["skills"], info["word_count"])
@@ -315,13 +335,16 @@ def export_draft(draft_id, file_format):
 def original_file(resume_id):
     """Show the file the user uploaded (PDF opens in the browser, DOCX downloads). Owner only."""
     resume = get_owned_or_404(Resume, resume_id)
-    path = upload_path(resume.stored_filename) if not resume.is_deleted else None
-    if not path or not os.path.exists(path):
+    if resume.is_deleted:
         abort(404)
     mimetypes = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                  "doc": "application/msword", "txt": "text/plain; charset=utf-8", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png"}
     is_pdf = resume.file_type == "pdf"
-    resp = send_file(path, mimetype=mimetypes.get(resume.file_type, "application/octet-stream"),
+    try:
+        file_data = storage.read(resume.id) if storage.uses_database() else read_resume_file(resume.stored_filename)
+    except (OSError, FileNotFoundError):
+        abort(404)
+    resp = send_file(BytesIO(file_data), mimetype=mimetypes.get(resume.file_type, "application/octet-stream"),
                      as_attachment=not is_pdf, download_name=resume.original_filename, conditional=True)
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Cache-Control"] = "private, no-store"
@@ -336,7 +359,10 @@ def delete(resume_id):
     if not resume.is_deleted:
         for ev in ATSEvaluation.query.filter_by(resume_id=resume.id):
             ev.resume_label = ev.resume_label or f"{resume.original_filename} (v{resume.version})"
-        remove_file(resume.stored_filename)
+        if storage.uses_database():
+            storage.remove(resume.user_id, resume.id)
+        else:
+            remove_file(resume.stored_filename)
         resume.raw_text = None
         resume.extracted_text = None
         resume.deleted_at = utcnow()

@@ -72,6 +72,10 @@ flask --app run upgrade-db        # adds only missing columns; safe to run twice
 (Manual alternative in MySQL Workbench: run `database\migration_written.sql` once. Databases older than the multiple-choice update also need `database\migration_mcq.sql` first. Interviews already taken stay readable.)
 Tests (in-memory SQLite, never your MySQL data): run `pytest` from the `backend` folder.
 
+## Cloud deployment
+
+The current deployment target is [Render Free with TiDB Cloud](docs/RENDER_DEPLOYMENT_GUIDE.md). The [Alwaysdata guide](docs/ALWAYSDATA_DEPLOYMENT_GUIDE.md) records the previous deployment attempt.
+
 ## Responsive and phone testing
 The shared pages were checked in Edge at widths from 320 to 2560 pixels, including landscape, with a disposable in-memory SQLite account. See [responsive results](docs/RESPONSIVE_TEST_REPORT.md), [bug fixes](docs/BUG_FIX_REPORT.md), [performance measurements](docs/PERFORMANCE_REPORT.md) and [deployment/mobile instructions](docs/DEPLOYMENT_GUIDE.md). The project includes `backend/start.ps1` for local startup and `backend/start.ps1 -Lan` for trusted Private Wi-Fi testing; LAN mode requires the restricted firewall setup described in the deployment guide.
 

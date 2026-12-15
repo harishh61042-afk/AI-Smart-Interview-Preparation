@@ -2,6 +2,18 @@
 (function () {
   "use strict";
 
+  document.querySelectorAll(".password-toggle").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var input = document.getElementById(button.getAttribute("aria-controls"));
+      if (!input) { return; }
+      var showing = input.type === "password";
+      input.type = showing ? "text" : "password";
+      button.textContent = showing ? "Hide" : "Show";
+      button.setAttribute("aria-label", showing ? "Hide password" : "Show password");
+      button.setAttribute("aria-pressed", String(showing));
+    });
+  });
+
   // Animate progress bars (width comes from data-value so the CSS transition runs)
   window.addEventListener("load", function () {
     document.querySelectorAll(".bar > span[data-value]").forEach(function (el) {

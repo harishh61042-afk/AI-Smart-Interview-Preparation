@@ -4,6 +4,7 @@ import re
 import zipfile
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import re
@@ -130,11 +131,24 @@ def _extract_legacy_doc(path):
     try:
         with tempfile.TemporaryDirectory(prefix="smartprep_doc_") as tmp:
             profile = os.path.join(tmp, "profile")
-            output = subprocess.run([binary, "-env:UserInstallation=" + __import__("pathlib").Path(profile).as_uri(),
-                                     "--headless", "--convert-to", "txt:Text", "--outdir", tmp, path],
-                                    capture_output=True, timeout=20, check=False)
+            timeout = max(1, min(120, int(os.getenv("LIBREOFFICE_TIMEOUT_SECONDS", "20"))))
+            args = [binary, "-env:UserInstallation=" + __import__("pathlib").Path(profile).as_uri(),
+                    "--headless", "--convert-to", "txt:Text", "--outdir", tmp, path]
+            with subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  start_new_session=os.name == "posix") as process:
+                try:
+                    returncode = process.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    if os.name == "posix":
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                    else:
+                        process.kill()
+                    raise
             converted = os.path.join(tmp, os.path.splitext(os.path.basename(path))[0] + ".txt")
-            if output.returncode or not os.path.isfile(converted):
+            if returncode or not os.path.isfile(converted):
                 raise ResumeParseError("LibreOffice could not convert this DOC file. Save it as DOCX or TXT and try again.")
             with open(converted, "rb") as fh:
                 text = normalize_text(_decode_text(fh.read()))

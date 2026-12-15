@@ -17,3 +17,11 @@ venv/
 # IDE
 .vscode/
 .idea/
+.vercel
+*.zip
+*.sql.gz
+*.sql.zst
+*.pem
+*.key
+*.log
+backend/uploads_test/

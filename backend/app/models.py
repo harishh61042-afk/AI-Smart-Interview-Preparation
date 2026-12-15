@@ -93,6 +93,23 @@ class Resume(TimestampMixin, db.Model):
         return self.deleted_at is not None
 
 
+class ResumeFile(db.Model):
+    """Private original bytes stored separately from normally queried resume metadata."""
+
+    __tablename__ = "resume_files"
+    resume_id = db.Column(db.Integer, db.ForeignKey("resumes.id", ondelete="CASCADE"), primary_key=True)
+    size_bytes = db.Column(db.Integer, nullable=False)
+    data = db.Column(db.LargeBinary().with_variant(mysql.MEDIUMBLOB(), "mysql"), nullable=False)
+
+
+class ResumeStorageUsage(db.Model):
+    """Singleton counter updated transactionally with the stored originals."""
+
+    __tablename__ = "resume_storage_usage"
+    id = db.Column(db.Integer, primary_key=True)
+    used_bytes = db.Column(db.BigInteger, nullable=False, default=0)
+
+
 class ResumeDraft(db.Model):
     """User-approved editable resume snapshot; each save creates a new immutable version."""
     __tablename__ = "resume_drafts"

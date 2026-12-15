@@ -94,9 +94,9 @@ def ocr_image(path, lang="eng", cmd=None, timeout=45):
         pytesseract.pytesseract.tesseract_cmd = resolved
     try:
         with Image.open(path) as source:
-            image = ImageOps.exif_transpose(source).convert("RGB")
-            if image.width * image.height > 25_000_000:
+            if source.width * source.height > 25_000_000:
                 raise OCRError("the image is too large to process")
+            image = ImageOps.exif_transpose(source).convert("RGB")
             image.thumbnail((2600, 2600), Image.Resampling.LANCZOS)
             image = ImageOps.autocontrast(image.convert("L"))
             image = ImageEnhance.Contrast(image).enhance(1.15)

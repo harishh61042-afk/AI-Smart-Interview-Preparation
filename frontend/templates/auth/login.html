@@ -9,7 +9,14 @@
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.email, autocomplete='email', autofocus=true) }}
-      {{ field(form.password, autocomplete='current-password') }}
+      <div class="mb-3">
+        <label for="{{ form.password.id }}" class="form-label">{{ form.password.label.text }}</label>
+        <div class="password-field">
+          {{ form.password(class='form-control', autocomplete='current-password', **{'aria-describedby': 'login-password-toggle'}) }}
+          <button class="password-toggle" id="login-password-toggle" type="button" aria-controls="{{ form.password.id }}" aria-label="Show password" aria-pressed="false">Show</button>
+        </div>
+        {% for error in form.password.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+      </div>
       <button class="btn btn-dark w-100 btn-lg" type="submit">Log in</button>
     </form>
     <p class="text-center mt-3 mb-0 small">New here? <a href="{{ url_for('auth.register') }}">Create an account</a></p>

@@ -8,9 +8,6 @@ import logging
 import re
 from collections import Counter, defaultdict
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
-
 from . import ai_provider
 from .text_utils import content_stems, split_sentences
 
@@ -66,6 +63,9 @@ def _relevance(question, answer, concepts_cov, soft):
     overlap = len(q_stems & a_stems) / len(q_stems) if q_stems else 0.0
     if soft:
         return _clamp10(10 * min(1.0, overlap * 1.5 * 0.5 + concepts_cov * 0.6))
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+
     reference = " ".join([question["text"], question.get("expected_answer") or "", " ".join(concept_name(c) for c in question.get("key_concepts", []))])
     try:
         m = TfidfVectorizer(stop_words="english", sublinear_tf=True).fit_transform([answer, reference])
