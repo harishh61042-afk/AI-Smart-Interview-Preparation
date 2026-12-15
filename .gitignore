@@ -25,3 +25,5 @@ venv/
 *.key
 *.log
 backend/uploads_test/
+backend/uploads/
+backend/logs/
