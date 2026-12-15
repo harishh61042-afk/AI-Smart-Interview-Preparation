@@ -212,23 +212,26 @@ def test_ocr_reads_a_scanned_pdf(tmp_path):
     from PIL import ImageDraw, ImageFont
     img = pil.new("RGB", (1240, 700), "white")
     draw = ImageDraw.Draw(img)
-    try:
-        font = ImageFont.truetype("arial.ttf", 40)
-    except OSError:
-        font = ImageFont.load_default(size=40)
-    for i, line in enumerate(["PRIYA SHARMA", "priya.sharma@example.com", "EDUCATION",
+    font = ImageFont.load_default(size=40)
+    for filename in ("arial.ttf", "LiberationSans-Regular.ttf", "DejaVuSans.ttf"):
+        try:
+            font = ImageFont.truetype(filename, 40)
+            break
+        except OSError:
+            continue
+    for i, line in enumerate(["PRIYA SHARMA", "candidate@example.com", "EDUCATION",
                               "B.Tech Computer Science 2026", "SKILLS", "Python Flask SQL Git"]):
         draw.text((80, 60 + i * 90), line, fill="black", font=font)
     png = tmp_path / "scan.png"
     img.save(png)
     doc = fitz.open()
-    page = doc.new_page(width=595, height=842)
-    page.insert_image(fitz.Rect(0, 0, 595, 842), filename=str(png))      # image only: no text layer
+    page = doc.new_page(width=620, height=350)
+    page.insert_image(page.rect, filename=str(png))      # image only: no text layer
     pdf = tmp_path / "scan.pdf"
     doc.save(str(pdf))
     opts = {"enabled": True, "cmd": "", "lang": "eng", "max_pages": 2, "dpi": 200}
     text, meta = extract_text_meta(str(pdf), "pdf", opts)
-    assert meta["ocr_used"] is True and "priya.sharma@example.com" in text.lower()
+    assert meta["ocr_used"] is True and "candidate@example.com" in text.lower()
 
 
 # ------------------------------------------------------------- original file + PDF report

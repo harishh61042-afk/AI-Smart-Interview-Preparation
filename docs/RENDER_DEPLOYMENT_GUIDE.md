@@ -9,7 +9,7 @@
 | Render service and HTTPS URL | Proposed name `smartprep`, Singapore region. Provisioning and the assigned HTTPS URL are pending. |
 | Compute and monthly cost | Render Free and TiDB Cloud Starter at a zero spending limit, ₹0/month within their allowances |
 | Database | TiDB Cloud Starter, MySQL-compatible. Use a fresh `smartprep` database. |
-| Runtime | Python 3.12, Gunicorn, one worker and one request thread. |
+| Runtime | Python 3.12, one Gunicorn worker and two request threads. Resume processing is limited to one job at a time so health checks can respond during conversion. |
 | Build | Render builds the root `Dockerfile`. |
 | Start | `sh /app/scripts/start_render.sh` applies additive migrations, then serves `backend/render_app.py` on `0.0.0.0:$PORT`. |
 | Health check | `/healthz`. Database connectivity and schema initialization are checked before startup. |
@@ -56,11 +56,15 @@ Resume originals use bounded binary rows so they fit under TiDB's per-row limit.
 
 On the live site, verify the TLS certificate, health response, registration, protected routes, secure cookies, dark mode, and responsive navigation. With synthetic accounts, upload representative PDF, DOC, DOCX, JPG, JPEG, PNG and TXT files, including a scanned PDF. Exercise ATS, skill gaps, interview answers, reports and account deletion. Verify that a new deployment retrieves the original saved file with the same bytes after the first app instance has been replaced. Check a second account receives 404 for the first account's resumes. Verify memory in Render metrics with a warmed worker and concurrent requests. For microphone access use an actual supported HTTPS browser and grant permission yourself.
 
-Check Render build and runtime logs if `/healthz` fails. A database startup error usually means a wrong TiDB hostname, prefix, schema name, grant, or unreachable endpoint. TLS failures should be fixed by checking the hostname and CA trust. If DOC or OCR requests time out at the Free CPU limit, check the document size, OCR page count, and runtime memory and logs before changing timeouts. Sleep-related cold starts are expected. Avoid synthetic keep-alive traffic.
+Check Render build and runtime logs if `/healthz` fails. A database startup error usually means a wrong TiDB hostname, prefix, schema name, grant, or unreachable endpoint. TLS failures should be fixed by checking the hostname and CA trust. If DOC or OCR requests time out at the Free CPU limit, check the document size, OCR page count, and runtime memory and logs before changing timeouts. If a concurrent resume job receives HTTP 503, wait for the active conversion to finish and retry. Sleep-related cold starts are expected. Avoid synthetic keep-alive traffic. [Render health checks](https://render.com/docs/health-checks)
 
 ### Local evidence
 
-- Baseline Windows suite reproduced 227 passing and one OCR skip. After database storage changes it returned 230 passing and one skip, with Tesseract unavailable on Windows.
+- Baseline Windows suite reproduced 227 passing and one OCR skip. After database storage changes Windows returned 230 passing and one skip, with Tesseract unavailable there. The final Linux suite passed all 231 tests with Tesseract available.
+- The Blueprint passed validation against Render's published JSON schema.
+- A local TiDB 8.5.5 container passed verified TLS 1.3, rejected a hostname mismatch, created 18 tables and 20 foreign keys, and round-tripped a 5 MiB binary value. Repeated migration runs and deletion with quota reclamation passed.
+- Under local Docker limits of 512 MiB and 0.1 CPU, the full synthetic workflow peaked at 325.9 MiB. It exercised PDF, DOC, DOCX, JPG, JPEG, PNG, TXT and a scanned PDF, plus ATS, interview feedback and report downloads. All eight originals remained byte-identical after replacing the web container. Cross-account reads were denied.
+- With the final two-thread Gunicorn configuration, an HTTP health check returned in 0.05 seconds during legacy DOC conversion and a parallel upload received a retry response. That scenario peaked at 239.5 MiB. Render's own runtime usage will need measurement after deployment.
 - Previous local Edge checks measured 18 pages across 17 mobile and desktop widths with no horizontal overflow, JavaScript errors or HTTP failures. These used a disposable SQLite database and were browser emulation.
 - The previous Alwaysdata candidate peaked near 269 MiB on local Linux. Treat this as prior evidence, not a Render measurement. [Alwaysdata history](ALWAYSDATA_DEPLOYMENT_GUIDE.md)
 - Render cloud startup, TiDB Cloud connectivity, persistence after a provider restart, and verification from a phone remain pending.

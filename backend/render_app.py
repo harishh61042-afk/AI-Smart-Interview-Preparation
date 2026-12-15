@@ -2,7 +2,9 @@
 import os
 import re
 import sys
+from threading import BoundedSemaphore
 
+from flask import g, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app import create_app
@@ -42,6 +44,22 @@ def create_render_app():
 
     application = create_app(RenderConfig)
     application.wsgi_app = ProxyFix(application.wsgi_app, x_proto=1, x_for=1)
+
+    # Leave the other request thread available while a resume runs OCR, DOC
+    # conversion, or ATS. One large document at a time also bounds memory use.
+    resume_job = BoundedSemaphore(1)
+
+    @application.before_request
+    def limit_resume_processing():
+        if request.method == "POST" and request.endpoint in {"resume.upload", "resume.evaluate", "resume.correct_text"}:
+            if not resume_job.acquire(blocking=False):
+                return "SmartPrep is processing another resume. Please try again shortly.\n", 503, {"Retry-After": "10"}
+            g.resume_job_acquired = True
+
+    @application.teardown_request
+    def release_resume_processing(_error):
+        if g.pop("resume_job_acquired", False):
+            resume_job.release()
 
     @application.get("/healthz")
     def health():
