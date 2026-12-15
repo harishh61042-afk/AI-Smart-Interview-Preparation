@@ -6,9 +6,9 @@
 | --- | --- |
 | GitHub repository | [AI Smart Interview Preparation](https://github.com/harishh61042-afk/AI-Smart-Interview-Preparation) |
 | Deployment branch | `deploy/render` |
-| Render service and HTTPS URL | Proposed name `smartprep`, Singapore region. Provisioning and the assigned HTTPS URL are pending. |
+| Render service and HTTPS URL | `smartprep-07av`, Singapore region. [Live SmartPrep site](https://smartprep-07av.onrender.com/) · [Service dashboard](https://dashboard.render.com/web/srv-dcgnkk0473hc73b0509g) |
 | Compute and monthly cost | Render Free and TiDB Cloud Starter at a zero spending limit, ₹0/month within their allowances |
-| Database | TiDB Cloud Starter, MySQL-compatible. Use a fresh `smartprep` database. |
+| Database | TiDB Cloud Starter, MySQL-compatible, in Singapore. The `smartprep` schema uses verified TLS, and the instance has a zero monthly spending limit. |
 | Runtime | Python 3.12, one Gunicorn worker and two request threads. Resume processing is limited to one job at a time so health checks can respond during conversion. |
 | Build | Render builds the root `Dockerfile`. |
 | Start | `sh /app/scripts/start_render.sh` applies additive migrations, then serves `backend/render_app.py` on `0.0.0.0:$PORT`. |
@@ -67,7 +67,7 @@ Check Render build and runtime logs if `/healthz` fails. A database startup erro
 - With the final two-thread Gunicorn configuration, an HTTP health check returned in 0.05 seconds during legacy DOC conversion and a parallel upload received a retry response. That scenario peaked at 239.5 MiB. Render's own runtime usage will need measurement after deployment.
 - Previous local Edge checks measured 18 pages across 17 mobile and desktop widths with no horizontal overflow, JavaScript errors or HTTP failures. These used a disposable SQLite database and were browser emulation.
 - The previous Alwaysdata candidate peaked near 269 MiB on local Linux. Treat this as prior evidence, not a Render measurement. [Alwaysdata history](ALWAYSDATA_DEPLOYMENT_GUIDE.md)
-- Render cloud startup, TiDB Cloud connectivity, persistence after a provider restart, and verification from a phone remain pending.
+- Render reported the service live on the Free plan. Public HTTPS, the health check, static CSS, and the cloud schema of 18 tables and 20 foreign keys were verified. The cloud accepted synthetic PDF, DOC, DOCX, JPG, JPEG, PNG, TXT, and scanned PDF uploads. A physical phone and microphone remain untested.
 
 ## 4. Future updates and recovery
 

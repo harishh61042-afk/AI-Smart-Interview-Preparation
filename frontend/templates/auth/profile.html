@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import field %}
+{% from "_macros.html" import csrf, field %}
 {% block title %}Profile{% endblock %}
 {% block content %}
 <div class="page-head"><div><div class="eyebrow">Account</div><h1>Profile &amp; settings</h1><p>Your target role and goals are reused to personalise interviews and recommendations.</p></div></div>
@@ -8,7 +8,7 @@
     <div class="card-glass">
       <div class="card-title-row"><h2>Your details</h2><span class="pill-label">{{ current_user.email }}</span></div>
       <form method="post" action="{{ url_for('auth.edit_profile') }}" novalidate>
-        {{ form.hidden_tag() }}
+        {{ csrf() }}
         {{ field(form.name) }}
         {{ field(form.target_role, hint='e.g. Python Developer, Data Analyst') }}
         {{ field(form.career_goals, rows=3, hint='Mention technologies you want to learn, e.g. “I want to learn Docker and AWS”.') }}
@@ -20,7 +20,7 @@
     <div class="card-glass">
       <h2 class="mb-3">Change password</h2>
       <form method="post" action="{{ url_for('auth.change_password') }}" novalidate>
-        {{ pw_form.hidden_tag() }}
+        {{ csrf() }}
         {{ field(pw_form.current_password, autocomplete='current-password') }}
         {{ field(pw_form.new_password, autocomplete='new-password') }}
         {{ field(pw_form.confirm, autocomplete='new-password') }}
@@ -36,7 +36,7 @@
       <h2 class="mb-2">Delete account</h2>
       <p class="muted small">Permanently deletes your account, resumes, analyses, interviews and recommendations. This cannot be undone.</p>
       <form method="post" action="{{ url_for('auth.delete_account') }}" data-confirm="Delete your account and ALL your data permanently?">
-        {{ del_form.hidden_tag() }}
+        {{ csrf() }}
         {{ field(del_form.password, autocomplete='current-password') }}
         <button class="btn btn-danger-soft" type="submit">Delete my account</button>
       </form>
