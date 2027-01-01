@@ -7,7 +7,7 @@
   <meta name="robots" content="{% if request.endpoint in ['dashboard.index', 'dashboard.privacy', 'dashboard.terms', 'dashboard.cookies', 'dashboard.help_page'] and not current_user.is_authenticated %}index,follow{% else %}noindex,nofollow{% endif %}">
   <meta name="description" content="SmartPrep helps you prepare for interviews with resume analysis, skill-gap insights, mock interviews and career recommendations.">
   <meta name="theme-color" content="#f3f5f7">
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/smartprep-logo.png') }}">
   <script>try{var t=localStorage.getItem('smartprep-theme');document.documentElement.dataset.theme=t||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
   <link href="{{ url_for('static', filename='vendor/bootstrap-5.3.3/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
@@ -18,7 +18,7 @@
 <div class="app-shell">
   {% if current_user.is_authenticated %}
   <aside class="app-sidebar" aria-label="Workspace navigation">
-    <a class="brand sidebar-brand" href="{{ url_for('dashboard.dashboard') }}" aria-label="SmartPrep dashboard"><span class="brand-dot"></span><span>SmartPrep</span></a>
+    <a class="brand sidebar-brand" href="{{ url_for('dashboard.dashboard') }}" aria-label="SmartPrep dashboard"><img class="brand-logo" src="{{ url_for('static', filename='img/smartprep-logo.png') }}" alt=""><span>SmartPrep</span></a>
     <div class="sidebar-caption">WORKSPACE</div>
     <nav class="sidebar-nav" aria-label="Main">
       <a class="sidebar-link {{ 'active' if ep == 'dashboard.dashboard' }}" href="{{ url_for('dashboard.dashboard') }}"><span class="sidebar-icon">⌂</span><span>Overview</span></a>
@@ -37,7 +37,7 @@
   {% endif %}
   <div class="app-workspace">
   <header class="topbar">
-    <a class="brand" href="{{ url_for('dashboard.index') }}" aria-label="SmartPrep home"><span class="brand-dot"></span>SmartPrep</a>
+    <a class="brand" href="{{ url_for('dashboard.index') }}" aria-label="SmartPrep home"><img class="brand-logo" src="{{ url_for('static', filename='img/smartprep-logo.png') }}" alt="">SmartPrep</a>
 
     {% if current_user.is_authenticated %}
     <nav class="nav-pills-bar" aria-label="Main">
