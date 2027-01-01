@@ -1,11 +1,15 @@
 """Landing page, main dashboard and progress history."""
-from flask import Blueprint, redirect, render_template, url_for
+from flask import Blueprint, flash, redirect, render_template, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import func
 
-from ..models import ATSEvaluation, CareerRecommendation, InterviewSession, Resume, SkillGapAnalysis
+from ..models import (ATSEvaluation, CareerRecommendation, InterviewSession, PreparationPlan, Resume,
+                      ResumeDraft, SavedJob, SkillGapAnalysis)
+from ..resume import storage
 from ..services.ats_scorer import score_label
 from ..services.readiness import calculate_readiness
+from ..utils import remove_file
+from ..extensions import db, limiter
 
 bp = Blueprint("dashboard", __name__)
 
@@ -92,6 +96,37 @@ def dashboard():
                            steps=steps, next_step=next_step, in_progress=in_progress, ats_chart=ats_chart,
                            int_chart=int_chart, label=score_label(latest_eval.overall_score) if latest_eval else None,
                            recent_sessions=sessions[-3:][::-1], readiness=readiness)
+
+
+@bp.post("/dashboard/reset")
+@login_required
+@limiter.limit("3 per hour")
+def reset_workspace():
+    """Remove this user's resume and preparation history while preserving their account."""
+    user_id = current_user.id
+    resumes = Resume.query.filter_by(user_id=user_id).all()
+    evaluations = ATSEvaluation.query.filter_by(user_id=user_id).all()
+    sessions = InterviewSession.query.filter_by(user_id=user_id).all()
+    plans = PreparationPlan.query.filter_by(user_id=user_id).all()
+    recommendations = CareerRecommendation.query.filter_by(user_id=user_id).all()
+    saved_jobs = SavedJob.query.filter_by(user_id=user_id).all()
+    drafts = ResumeDraft.query.filter_by(user_id=user_id).all()
+    stored_files = [resume.stored_filename for resume in resumes]
+
+    # The DB-backed store updates its shared byte counter inside this transaction.
+    if storage.uses_database():
+        storage.remove(user_id)
+
+    for record in (*evaluations, *sessions, *plans, *recommendations, *saved_jobs, *drafts, *resumes):
+        db.session.delete(record)
+    db.session.commit()
+
+    if not storage.uses_database():
+        for stored_filename in stored_files:
+            remove_file(stored_filename)
+
+    flash("Your resumes, reports, interviews, saved jobs, plans and builder drafts were deleted. Your account and profile remain.", "info")
+    return redirect(url_for("dashboard.dashboard"))
 
 
 @bp.route("/history")

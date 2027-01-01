@@ -2,38 +2,180 @@
 {% from "_macros.html" import csrf %}
 {% block title %}Resume builder{% endblock %}
 {% block content %}
-<section class="page-head"><div><div class="eyebrow">Resume tools</div><h1>Resume builder</h1><p>Create an editable resume draft from scratch or start with information extracted from one of your resumes. Your uploaded original is unchanged.</p></div></section>
-<div class="row g-3">
-  <div class="col-lg-8">
-    <form method="post" class="card-glass" id="resumeBuilderForm">
-      {{ form.hidden_tag() }}
-      <div class="mb-3">{{ form.title.label(class="form-label") }}{{ form.title(class="form-control", maxlength="120") }}{% for e in form.title.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
-      {% for field, label, hint in [
-        ('summary','Professional summary','A concise summary of your experience and goals.'),
-        ('skills','Skills','Use one skill or skill group per line.'),('education','Education','Degree, institution and dates.'),
-        ('experience','Experience','Role, organization, dates and impact.'),('projects','Projects','Project context, tools and measurable outcomes.'),
-        ('certifications','Certifications','Relevant credentials.'),('achievements','Achievements','Awards and measurable accomplishments.'),
-        ('portfolio','Portfolio links','GitHub, LinkedIn or personal website.') ] %}
-        <div class="mb-3"><label class="form-label" for="{{ field }}">{{ label }}</label>{{ form[field](class="form-control", rows=3, placeholder=hint, **{'data-preview': field}) }}{% for e in form[field].errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
-      {% endfor %}
-      <button class="btn btn-dark" type="submit">{{ 'Save new version' if draft else 'Create draft' }}</button>
-    </form>
+<div class="page-head builder-page-head">
+  <div><div class="eyebrow">Career tools / Resume builder</div><h1>Build your resume</h1>
+    <p>Start with a blank, editable document. Your uploaded resumes stay separate.</p></div>
+  <div class="builder-head-actions">
+    <div class="btn-group">
+      <button class="btn btn-dark dropdown-toggle" type="button" id="downloadResumeTop" data-bs-toggle="dropdown" aria-expanded="false">
+        Download resume
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="downloadResumeTop">
+        <li><button class="dropdown-item" type="button" data-builder-download="pdf">PDF (.pdf)</button></li>
+        <li><button class="dropdown-item" type="button" data-builder-download="docx">Word (.docx)</button></li>
+      </ul>
+    </div>
+    {% if draft %}<a class="btn btn-outline-dark" href="{{ url_for('resume.builder') }}">+ New resume</a>{% endif %}
+    <span class="builder-save-state"><i></i>{{ 'Saved version ' ~ draft.version if draft else 'New draft' }}</span>
   </div>
-  <aside class="col-lg-4"><div class="card-glass"><h2>Live preview</h2><h3 id="previewTitle">{{ form.title.data or 'Resume draft' }}</h3><div id="resumePreview">
-    {% for field, label in [('summary','Professional Summary'),('skills','Skills'),('education','Education'),('experience','Experience'),('projects','Projects'),('certifications','Certifications'),('achievements','Achievements'),('portfolio','Portfolio')] %}
-    <section class="resume-preview-section" data-preview-section="{{ field }}" {% if not form[field].data %}hidden{% endif %}><h4>{{ label }}</h4><pre data-preview-value="{{ field }}">{{ form[field].data or '' }}</pre></section>
-    {% endfor %}
-  </div></div>
-  {% if draft %}<div class="card-glass mt-3"><h3>Export this version</h3><p class="text-soft small">Downloads contain the content saved in version {{ draft.version }}.</p><a class="btn btn-outline-dark btn-sm" href="{{ url_for('resume.export_draft', draft_id=draft.id, file_format='pdf') }}">Download PDF</a> <a class="btn btn-outline-dark btn-sm" href="{{ url_for('resume.export_draft', draft_id=draft.id, file_format='docx') }}">Download DOCX</a><hr><h3>Saved versions</h3><ul class="small">{% for version in versions %}<li>v{{ version.version }} · {{ version.created_at.strftime('%d %b %Y') }}{% if version.id == draft.id %} (current){% endif %}</li>{% endfor %}</ul></div>{% endif %}
-  </aside>
 </div>
+
+<form method="post" class="builder-layout" id="resumeBuilderForm" data-download-url-pdf="{{ url_for('resume.download_builder', file_format='pdf') }}" data-download-url-docx="{{ url_for('resume.download_builder', file_format='docx') }}">
+  {{ form.hidden_tag() }}
+  <input type="hidden" name="version" value="{{ draft.version if draft else 1 }}">
+  <div class="builder-editor">
+    <div class="builder-document-name">{{ form.title.label(class="form-label") }}{{ form.title(class="form-control", maxlength="150", placeholder="e.g. Software engineer resume") }}{% for e in form.title.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+    <div class="builder-form-heading"><div><span class="eyebrow">01 / CONTENT</span><h2>Your details</h2><p>Keep it clear, specific, and true to your experience.</p></div><span class="builder-required">* Required</span></div>
+    <section class="builder-field-group" aria-labelledby="identity-title">
+      <div class="builder-section-heading"><span class="builder-section-icon">01</span><div><h3 id="identity-title">Contact details</h3><p>These appear at the top of your resume.</p></div></div>
+      <div class="builder-input-grid">
+        <div class="builder-field">{{ form.full_name.label(class="form-label") }}{{ form.full_name(class="form-control", maxlength="150", autocomplete="name", **{'data-preview': 'full_name'}) }}{% for e in form.full_name.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        <div class="builder-field">{{ form.email.label(class="form-label") }}{{ form.email(class="form-control", maxlength="190", autocomplete="email", **{'data-preview': 'email'}) }}{% for e in form.email.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+        <div class="builder-field">{{ form.phone.label(class="form-label") }}{{ form.phone(class="form-control", maxlength="60", autocomplete="tel", placeholder="Phone number", **{'data-preview': 'phone'}) }}</div>
+        <div class="builder-field">{{ form.location.label(class="form-label") }}{{ form.location(class="form-control", maxlength="150", placeholder="City, region", **{'data-preview': 'location'}) }}</div>
+        <div class="builder-field builder-field-wide">{{ form.target_role.label(class="form-label") }}{{ form.target_role(class="form-control", maxlength="150", placeholder="Role you are targeting", **{'data-preview': 'target_role'}) }}</div>
+      </div>
+    </section>
+
+    <section class="builder-field-group" aria-labelledby="story-title">
+      <div class="builder-section-heading"><span class="builder-section-icon">02</span><div><h3 id="story-title">Your story</h3><p>Put your strongest, most relevant experience first.</p></div></div>
+      {% for field, label, hint, rows in [
+        ('summary','Professional summary','A focused 2–4 sentence introduction for your target role.',4),
+        ('skills','Skills','Add skills you can discuss confidently. One per line works well.',4),
+        ('experience','Experience','Role, organization, dates, and your contribution. Use one achievement per line.',6),
+        ('projects','Projects','Project, tools, your role, and outcome. Keep each project easy to scan.',5),
+        ('education','Education','Qualification, institution, dates, and relevant details.',4),
+        ('certifications','Certifications','Credential, issuing organization, and date.',3),
+        ('achievements','Achievements','Awards or outcomes you can support with evidence.',3),
+        ('portfolio','Portfolio links','LinkedIn, GitHub, or portfolio URL.',2) ] %}
+        <div class="builder-field builder-textarea-field">
+          {{ form[field].label(class="form-label") }}
+          {{ form[field](class="form-control", rows=rows, placeholder=hint, **{'data-preview': field}) }}
+          <span class="builder-field-hint">{{ hint }}</span>
+          {% for e in form[field].errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+    </section>
+
+    <div class="builder-action-row">
+      <div class="btn-group">
+        <button class="btn btn-primary builder-primary dropdown-toggle" type="button" id="downloadResumeDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+          Download resume
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="downloadResumeDropdown">
+          <li><button class="dropdown-item" type="button" data-builder-download="pdf">Download as PDF (.pdf)</button></li>
+          <li><button class="dropdown-item" type="button" data-builder-download="docx">Download as Word (.docx)</button></li>
+        </ul>
+      </div>
+      <button class="btn btn-outline-dark builder-ai-button" type="submit" name="action" value="polish" data-loading="Reviewing your resume with AI…">
+        <span aria-hidden="true">✦</span> Polish with AI
+      </button>
+    </div>
+    <p class="builder-ai-note">AI suggestions preserve your supplied facts, but can still make mistakes. Review every line before you download. Personal contact fields are not sent to the AI provider.</p>
+    {% if not ai_status.active %}<p class="builder-provider-hint">{{ ai_status.detail }} <a href="{{ url_for('auth.profile') }}">Open Profile &amp; settings</a></p>{% endif %}
+  </div>
+
+  <aside class="builder-preview-column" aria-label="Live resume preview">
+    <div class="builder-preview-toolbar"><div><span class="eyebrow">LIVE PREVIEW</span><strong>Resume document</strong></div><button class="btn btn-ghost btn-sm copy-resume" type="button" id="copyResume">Copy text</button></div>
+    <article class="resume-paper" id="resumePreview">
+      <header class="resume-paper-header">
+        <h2 id="previewName">{{ form.full_name.data or 'Your name' }}</h2>
+        <p class="resume-paper-role" id="previewRole" {% if not form.target_role.data %}hidden{% endif %}>{{ form.target_role.data or '' }}</p>
+        <div class="resume-paper-contact" id="previewContact">
+          <span data-contact="email" {% if not form.email.data %}hidden{% endif %}>{{ form.email.data or '' }}</span>
+          <span data-contact="phone" {% if not form.phone.data %}hidden{% endif %}>{{ form.phone.data or '' }}</span>
+          <span data-contact="location" {% if not form.location.data %}hidden{% endif %}>{{ form.location.data or '' }}</span>
+        </div>
+      </header>
+      {% for field, label in [('summary','Professional summary'),('skills','Skills'),('experience','Experience'),('projects','Projects'),('education','Education'),('certifications','Certifications'),('achievements','Achievements'),('portfolio','Portfolio')] %}
+      <section class="resume-paper-section" data-preview-section="{{ field }}" {% if not form[field].data %}hidden{% endif %}>
+        <h3>{{ label }}</h3><div class="resume-paper-body" data-preview-value="{{ field }}">{{ form[field].data or '' }}</div>
+      </section>
+      {% endfor %}
+    </article>
+
+    <section class="builder-download-card" aria-labelledby="download-title">
+      <div class="builder-section-heading"><span class="builder-section-icon">03</span><div><h3 id="download-title">Download resume</h3><p>Export your current resume directly as PDF or editable Word (.docx).{% if draft and draft.content.get('ai_polished') %} AI reviewed.{% endif %}</p></div></div>
+      <div class="builder-download-actions" id="builderDownloadActions">
+        <button class="btn btn-primary" type="button" data-builder-download="pdf">Download PDF (.pdf) <span aria-hidden="true">↓</span></button>
+        <button class="btn btn-outline-dark" type="button" data-builder-download="docx">Download Word (.docx) <span aria-hidden="true">↓</span></button>
+      </div>
+      <p class="builder-export-hint" id="builderExportHint" role="status" aria-live="polite">{% if draft %}Version {{ draft.version }} · Includes any edits currently shown in the form.{% else %}Downloads your current form details immediately — no AI review required.{% endif %}</p>
+    </section>
+
+    {% if versions %}
+    <section class="builder-versions" aria-labelledby="versions-title"><div class="card-title-row"><h3 id="versions-title">Version history</h3><span class="pill-label">{{ versions|length }} saved</span></div>
+      {% for version in versions %}<div class="builder-version-row {{ 'current' if version.id == draft.id }}"><span class="builder-version-check">{{ '✓' if version.id == draft.id else '↗' }}</span><div><b>Version {{ version.version }}</b><small>{{ version.created_at.strftime('%d %b %Y · %H:%M') }}</small></div>{% if version.id == draft.id %}<span class="builder-current-label">Current</span>{% endif %}</div>{% endfor %}
+    </section>
+    {% endif %}
+  </aside>
+</form>
+
 <script>
-(() => { const form=document.getElementById('resumeBuilderForm'); if(!form)return;
-const title=form.querySelector('[name="title"]'), previewTitle=document.getElementById('previewTitle');
-title.addEventListener('input',()=>previewTitle.textContent=title.value||'Resume draft');
-form.querySelectorAll('[data-preview]').forEach(input=>input.addEventListener('input',()=>{
- const key=input.dataset.preview, section=document.querySelector(`[data-preview-section="${key}"]`);
- section.hidden=!input.value.trim(); section.querySelector('[data-preview-value]').textContent=input.value;
-})); })();
+(() => {
+  const form = document.getElementById('resumeBuilderForm');
+  if (!form) return;
+  const one = (selector) => document.querySelector(selector);
+  form.querySelectorAll('[data-preview]').forEach((input) => input.addEventListener('input', () => {
+    const key = input.dataset.preview;
+    const value = input.value.trim();
+    if (key === 'full_name') one('#previewName').textContent = value || 'Your name';
+    else if (key === 'target_role') { const role = one('#previewRole'); role.textContent = value; role.hidden = !value; }
+    else if (['email', 'phone', 'location'].includes(key)) { const contact = one(`[data-contact="${key}"]`); contact.textContent = value; contact.hidden = !value; }
+    else { const section = one(`[data-preview-section="${key}"]`); section.hidden = !value; section.querySelector('[data-preview-value]').textContent = value; }
+  }));
+  const exportHint = document.getElementById('builderExportHint');
+  const setExportStatus = (msg, isError = false) => {
+    if (!exportHint) return;
+    exportHint.textContent = msg;
+    exportHint.classList.toggle('text-danger', isError);
+  };
+  const filenameFromDisposition = (header, fallback) => {
+    if (!header) return fallback;
+    const match = header.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+    return match ? decodeURIComponent(match[1].replace(/"/g, '').trim()) : fallback;
+  };
+  document.querySelectorAll('[data-builder-download]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const fmt = btn.getAttribute('data-builder-download');
+      const url = fmt === 'docx' ? form.dataset.downloadUrlDocx : form.dataset.downloadUrlPdf;
+      const label = fmt === 'docx' ? 'Word (.docx)' : 'PDF (.pdf)';
+      setExportStatus(`Preparing ${label} download…`, false);
+      try {
+        const res = await fetch(url, { method: 'POST', body: new FormData(form), credentials: 'same-origin' });
+        if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
+        const blob = await res.blob();
+        const filename = filenameFromDisposition(res.headers.get('Content-Disposition'), `resume.${fmt}`);
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = objectUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        setExportStatus(`Downloaded ${filename}. You can edit and download again anytime.`, false);
+      } catch (err) {
+        setExportStatus(`Download failed (${err.message}). Refresh the page and try again.`, true);
+      }
+    });
+  });
+
+  const copyButton = document.getElementById('copyResume');
+  if (copyButton) copyButton.addEventListener('click', async () => {
+    const original = copyButton.textContent;
+    try { await navigator.clipboard.writeText(one('#resumePreview').innerText); copyButton.textContent = 'Copied'; }
+    catch (_) {
+      const range = document.createRange();
+      range.selectNodeContents(one('#resumePreview'));
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      try { if (document.execCommand('copy')) copyButton.textContent = 'Copied'; else copyButton.textContent = 'Preview selected'; }
+      catch (error) { copyButton.textContent = 'Preview selected'; }
+    }
+    window.setTimeout(() => { copyButton.textContent = original; }, 1800);
+  });
+})();
 </script>
 {% endblock %}

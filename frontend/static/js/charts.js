@@ -3,13 +3,13 @@
 (function () {
   "use strict";
   if (!window.Chart) { return; }
-  var YELLOW = "#f5c518", DARK = "#1c1d21", GREY = "#c9ccd6", SOFT = "rgba(255,216,74,.35)";
+  var BLUE = "#3578ee", DARK = "#20252b", GREY = "#dce2e9", SOFT = "rgba(53,120,238,.14)";
   Chart.defaults.font.family = "system-ui, -apple-system, Segoe UI, sans-serif";
   var charts = [];
   function applyTheme() {
     var dark = document.documentElement.dataset.theme === "dark";
-    var foreground = dark ? "#d0d2d8" : "#5b5f6b";
-    var grid = dark ? "rgba(255,255,255,.12)" : "rgba(0,0,0,.06)";
+    var foreground = dark ? "#d5dce4" : "#68717b";
+    var grid = dark ? "rgba(255,255,255,.1)" : "rgba(32,37,43,.08)";
     Chart.defaults.color = foreground;
     charts.forEach(function (chart) {
       chart.options.color = foreground;
@@ -34,21 +34,21 @@
     var common = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } };
     var config;
     if (type === "line") {
-      config = { type: "line", data: { labels: labels, datasets: [{ data: values, borderColor: DARK, backgroundColor: SOFT, pointBackgroundColor: YELLOW,
+      config = { type: "line", data: { labels: labels, datasets: [{ data: values, borderColor: BLUE, backgroundColor: SOFT, pointBackgroundColor: BLUE,
         pointBorderColor: DARK, pointRadius: 5, fill: true, tension: .35, borderWidth: 2.5 }] },
         options: Object.assign({}, common, { scales: { y: { min: 0, max: cfg.max || 100, grid: { color: "rgba(0,0,0,.06)" } }, x: { grid: { display: false } } } }) };
     } else if (type === "bar") {
-      config = { type: "bar", data: { labels: labels, datasets: [{ data: values, backgroundColor: values.map(function (v) { return v >= (cfg.good || 7) ? YELLOW : (v >= (cfg.ok || 5) ? "#ffe680" : GREY); }),
+      config = { type: "bar", data: { labels: labels, datasets: [{ data: values, backgroundColor: values.map(function (v) { return v >= (cfg.good || 7) ? BLUE : (v >= (cfg.ok || 5) ? "#91b7fa" : GREY); }),
         borderRadius: 10, borderSkipped: false, maxBarThickness: 46 }] },
         options: Object.assign({}, common, { scales: { y: { min: 0, max: cfg.max || 10, grid: { color: "rgba(0,0,0,.06)" } }, x: { grid: { display: false } } } }) };
     } else if (type === "radar") {
-      config = { type: "radar", data: { labels: labels, datasets: [{ data: values, backgroundColor: SOFT, borderColor: DARK, pointBackgroundColor: YELLOW, pointBorderColor: DARK, borderWidth: 2 }] },
+      config = { type: "radar", data: { labels: labels, datasets: [{ data: values, backgroundColor: SOFT, borderColor: BLUE, pointBackgroundColor: BLUE, pointBorderColor: "#ffffff", borderWidth: 2 }] },
         options: Object.assign({}, common, { scales: { r: { min: 0, max: cfg.max || 10, ticks: { stepSize: 2, backdropColor: "transparent" }, grid: { color: "rgba(0,0,0,.08)" }, angleLines: { color: "rgba(0,0,0,.08)" } } } }) };
     } else if (type === "compare") {
-      config = { type: "bar", data: { labels: labels, datasets: cfg.datasets.map(function (d, i) { return { label: d.label, data: d.values, backgroundColor: i === 0 ? GREY : YELLOW, borderRadius: 8 }; }) },
+      config = { type: "bar", data: { labels: labels, datasets: cfg.datasets.map(function (d, i) { return { label: d.label, data: d.values, backgroundColor: i === 0 ? GREY : BLUE, borderRadius: 8 }; }) },
         options: Object.assign({}, common, { plugins: { legend: { display: true } }, scales: { y: { min: 0, max: 100, grid: { color: "rgba(0,0,0,.06)" } }, x: { grid: { display: false } } } }) };
     } else if (type === "doughnut") {
-      config = { type: "doughnut", data: { labels: labels, datasets: [{ data: values, backgroundColor: cfg.colors || [YELLOW, "#ff8f80", "#9fb0f0"], borderColor: "#fff", borderWidth: 3 }] },
+      config = { type: "doughnut", data: { labels: labels, datasets: [{ data: values, backgroundColor: cfg.colors || [BLUE, "#d97791", "#dce2e9"], borderColor: "#fff", borderWidth: 3 }] },
         options: { responsive: true, maintainAspectRatio: false, cutout: "68%", plugins: { legend: { display: true, position: "bottom" } } } };
     } else { return; }
     charts.push(new Chart(canvas, config));

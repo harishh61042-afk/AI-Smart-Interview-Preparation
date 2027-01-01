@@ -52,8 +52,8 @@ def upload_resume(client):
     return Resume.query.order_by(Resume.id.desc()).first().id
 
 
-def evaluate(client, resume_id, title="Python Developer", jd=JD_TEXT):
-    return client.post(f"/resume/{resume_id}/evaluate", data={"job_title": title, "company": "Example Corp", "job_description": jd},
+def evaluate(client, resume_id, title="Python Developer", jd=JD_TEXT, company="Example Corp"):
+    return client.post(f"/resume/{resume_id}/evaluate", data={"job_title": title, "company": company, "job_description": jd},
                        follow_redirects=False)
 
 

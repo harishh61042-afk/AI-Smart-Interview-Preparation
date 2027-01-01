@@ -73,3 +73,11 @@ def test_soft_skills_count_when_included():
     grouped = with_soft_skills(extract_skills("Python"), ["Teamwork", "Communication"])
     gap = analyze_skill_gap(grouped, "Python required. Good communication and teamwork.", "Dev")
     assert gap["coverage_pct"] == 100.0 and gap["missing"] == []
+
+
+def test_skill_gap_without_jd_uses_inferred_or_target_role():
+    gap = analyze_skill_gap(extract_skills("Python, Flask, SQL"), "", "")
+    assert gap["required_count"] > 0 and gap["coverage_pct"] is not None
+    assert "Python" in gap["matched"]
+    gap_empty = analyze_skill_gap({}, "", "")
+    assert gap_empty["coverage_pct"] is None and gap_empty["message"] and gap_empty["items"] == []

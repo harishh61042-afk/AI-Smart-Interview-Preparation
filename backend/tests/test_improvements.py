@@ -264,5 +264,5 @@ def test_ats_pdf_requires_login_and_ownership(logged_in, second_client):
 
 def test_invalid_evaluate_form_still_shows_previous_runs(logged_in):
     rid, _ = full_analysis(logged_in)
-    resp = logged_in.post(f"/resume/{rid}/evaluate", data={"job_title": "", "job_description": ""})
+    resp = logged_in.post(f"/resume/{rid}/evaluate", data={"job_title": "x", "job_description": "too short"})
     assert resp.status_code == 400 and b"No analysis yet" not in resp.data

@@ -119,6 +119,51 @@ def test_short_job_description_is_rejected(logged_in):
     assert ATSEvaluation.query.count() == 0
 
 
+def test_evaluate_without_title_or_jd_uses_current_resume(logged_in):
+    rid = upload_resume(logged_in)
+    resp = evaluate(logged_in, rid, title="", company="", jd="")
+    assert resp.status_code == 302
+    ev = ATSEvaluation.query.one()
+    assert ev.job_description == ""
+    assert ev.job_title
+    assert 0 < ev.overall_score <= 100
+    assert ev.cosine_similarity == 0.0
+    assert ev.matched_keywords
+    assert any("resume-only" in line.lower() for line in ev.explanation)
+    gap = SkillGapAnalysis.query.one()
+    assert gap.evaluation_id == ev.id
+    assert gap.required_count > 0 and gap.coverage_pct is not None
+    report_html = logged_in.get(f"/ats/{ev.id}")
+    assert report_html.status_code == 200 and b"Resume-only check" in report_html.data
+    txt = logged_in.get(f"/ats/{ev.id}/download")
+    assert txt.status_code == 200 and b"Resume-only estimate" in txt.data
+    pdf = logged_in.get(f"/ats/{ev.id}/download.pdf")
+    assert pdf.status_code == 200 and pdf.mimetype == "application/pdf"
+    assert logged_in.get(f"/skills/{gap.id}").status_code == 200
+
+
+def test_evaluate_with_title_only_uses_role_benchmark(logged_in):
+    rid = upload_resume(logged_in)
+    resp = evaluate(logged_in, rid, title="Backend Developer", company="", jd="")
+    assert resp.status_code == 302
+    ev = ATSEvaluation.query.one()
+    assert ev.job_title == "Backend Developer"
+    assert ev.job_description == ""
+    assert 0 < ev.overall_score <= 100
+    gap = SkillGapAnalysis.query.one()
+    assert gap.job_title == "Backend Developer" and gap.required_count > 0
+
+
+def test_evaluate_with_jd_only_infers_title(logged_in):
+    rid = upload_resume(logged_in)
+    resp = evaluate(logged_in, rid, title="", company="")
+    assert resp.status_code == 302
+    ev = ATSEvaluation.query.one()
+    assert ev.job_title
+    assert len(ev.job_description) >= 40
+    assert ev.cosine_similarity > 0.0
+
+
 def test_two_evaluations_can_be_compared(logged_in):
     rid = upload_resume(logged_in)
     evaluate(logged_in, rid)
@@ -137,3 +182,40 @@ def test_deleting_resume_keeps_history_but_removes_file_and_text(logged_in, app)
     assert not os.path.exists(os.path.join(app.config["UPLOAD_FOLDER"], stored))
     assert ResumeAnalysis.query.count() == 0
     assert ATSEvaluation.query.count() == 1 and SkillGapAnalysis.query.count() == 1
+
+
+def test_builder_downloads_pdf_and_word_without_ai_polish(logged_in):
+    payload = {
+        "title": "Software Engineer Resume",
+        "full_name": "Priya Sharma",
+        "email": "priya@example.com",
+        "phone": "9876543210",
+        "location": "Bengaluru",
+        "target_role": "Python Developer",
+        "summary": "Backend developer building reliable APIs.",
+        "skills": "Python\nFlask\nSQL",
+    }
+    pdf = logged_in.post("/builder", data={**payload, "action": "download_pdf"})
+    assert pdf.status_code == 200 and pdf.mimetype == "application/pdf"
+    assert pdf.data.startswith(b"%PDF")
+
+    docx = logged_in.post("/builder", data={**payload, "action": "download_docx"})
+    assert docx.status_code == 200
+    assert docx.mimetype == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert docx.data.startswith(b"PK")
+
+    # Saved draft without AI polish can also be downloaded directly via export routes
+    resp = logged_in.post("/builder", data={**payload, "action": "save"}, follow_redirects=False)
+    assert resp.status_code == 302
+    draft_id = int(resp.headers["Location"].rstrip("/").split("/")[-1])
+    assert logged_in.get(f"/builder/{draft_id}/export/pdf").status_code == 200
+    assert logged_in.get(f"/builder/{draft_id}/export/docx").status_code == 200
+
+    # Direct fetch download endpoint works even with blank title/full_name
+    direct_pdf = logged_in.post("/builder/download/pdf", data={"summary": "Quick test resume."})
+    assert direct_pdf.status_code == 200 and direct_pdf.mimetype == "application/pdf"
+    assert direct_pdf.data.startswith(b"%PDF")
+    direct_docx = logged_in.post("/builder/download/docx", data={"summary": "Quick test resume."})
+    assert direct_docx.status_code == 200
+    assert direct_docx.mimetype == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert direct_docx.data.startswith(b"PK")

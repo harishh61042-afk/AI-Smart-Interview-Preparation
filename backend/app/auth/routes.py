@@ -1,6 +1,7 @@
 """Module 1: authentication and profile management."""
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
+import uuid
 
 from ..extensions import db, limiter
 from ..forms import ChangePasswordForm, DeleteAccountForm, LoginForm, ProfileForm, RegisterForm
@@ -47,12 +48,42 @@ def login():
     return render_template("auth/login.html", form=form)
 
 
+@bp.post("/guest")
+@limiter.limit("10 per hour")
+def guest():
+    """Start an isolated temporary account so guest work uses the normal workflow."""
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard.dashboard"))
+    token = uuid.uuid4().hex
+    user = User(name="Guest learner", email=f"guest-{token}@guest.smartprep.local")
+    user.set_password(uuid.uuid4().hex)
+    db.session.add(user)
+    db.session.commit()
+    session.clear()
+    login_user(user)
+    session["guest_session"] = True
+    flash("You are exploring as a guest. Your work will be removed when you log out.", "info")
+    return redirect(url_for("dashboard.dashboard"))
+
+
 @bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
+    is_guest = session.get("guest_session", False)
+    guest_user = db.session.get(User, current_user.id) if is_guest else None
+    guest_files = []
+    if guest_user and not storage.uses_database():
+        guest_files = [r.stored_filename for r in guest_user.resumes if not r.is_deleted]
     logout_user()
+    if guest_user:
+        if storage.uses_database():
+            storage.remove(guest_user.id)
+        db.session.delete(guest_user)
+        db.session.commit()
+        for name in guest_files:
+            remove_file(name)
     session.clear()
-    flash("You have been logged out.", "info")
+    flash("Your temporary guest work was cleared." if is_guest else "You have been logged out.", "info")
     return redirect(url_for("dashboard.index"))
 
 

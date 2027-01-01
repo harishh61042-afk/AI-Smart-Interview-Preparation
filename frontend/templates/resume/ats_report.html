@@ -21,9 +21,12 @@
 <div class="row g-3">
   <div class="col-lg-4">
     <div class="card-dark text-center">
-      <div class="card-title-row"><h2 class="h6 mb-0">Overall estimate</h2><span class="chip dark" style="background:#3a3b42;margin:0">{{ label }}</span></div>
+      <div class="card-title-row"><h2 class="h6 mb-0">Overall estimate</h2><span class="chip dark" style="background:#303943;margin:0">{{ label }}</span></div>
       {{ ring(ev.overall_score, '/ 100', 190) }}
-      <p class="muted small mt-3 mb-0">This is a practice estimate calculated from your resume and the job description you pasted. It is <b class="text-white">not</b> the result of any company's real ATS.</p>
+      <p class="muted small mt-3 mb-0">
+        {% if ev.job_description %}This is a practice estimate calculated from your resume and the job description you pasted.{% else %}This is a resume-only practice estimate calculated directly from your current resume (no job description provided).{% endif %}
+        It is <b class="text-white">not</b> the result of any company's real ATS.
+      </p>
     </div>
   </div>
 
@@ -35,7 +38,7 @@
           {% for name, score, weight in cats %}
             {{ bar(score, name, ' / 100 · ' ~ ((weight * 100)|round|int) ~ '% weight') }}
           {% endfor %}
-          <div class="small text-soft">TF-IDF cosine similarity with the job description: <b>{{ '%.3f' % ev.cosine_similarity }}</b></div>
+          <div class="small text-soft">{% if ev.job_description %}TF-IDF cosine similarity with the job description: <b>{{ '%.3f' % ev.cosine_similarity }}</b>{% else %}Mode: <b>Resume-only check</b> (TF-IDF similarity skipped without a job description){% endif %}</div>
         </div>
         <div class="col-md-6">
           <div class="mini-chart"><canvas aria-label="ATS category scores"
@@ -76,7 +79,7 @@
   <div class="col-lg-6">
     <div class="card-glass">
       <div class="card-title-row"><h2>Matching keywords</h2><span class="pill-label">{{ ev.matched_keywords|length }}</span></div>
-      {% for k in ev.matched_keywords %}{{ chip(k, 'match') }}{% else %}<p class="muted mb-0">No job-description keywords were found in your resume.</p>{% endfor %}
+      {% for k in ev.matched_keywords %}{{ chip(k, 'match') }}{% else %}<p class="muted mb-0">{% if ev.job_description %}No job-description keywords were found in your resume.{% else %}No recognisable technical keywords were detected in your resume yet.{% endif %}</p>{% endfor %}
     </div>
   </div>
   <div class="col-lg-6">
