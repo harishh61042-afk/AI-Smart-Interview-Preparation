@@ -73,9 +73,12 @@ def build_ats_pdf(ev, label=""):
 
     # --- overall score banner
     score = float(ev.overall_score or 0)
+    mode_note = ("A practice estimate from your resume and the job description you pasted."
+                 if ev.job_description else
+                 "A resume-only practice estimate based on your current resume (no job description provided).")
     banner = Table([[Paragraph(f'<font size="30"><b>{score:.0f}</b></font><font size="12"> / 100</font>', st["p"]),
                      Paragraph(f"<b>Overall ATS estimate{(': ' + _t(label)) if label else ''}</b><br/>"
-                               "A practice estimate from your resume and the job description you pasted.", st["p"])]],
+                               f"{mode_note}", st["p"])]],
                    colWidths=[42 * mm, width - 42 * mm])
     banner.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#fff7d1")),
                                 ("LINEBEFORE", (0, 0), (0, 0), 4, _score_colour(score)),
@@ -98,8 +101,11 @@ def build_ats_pdf(ev, label=""):
     table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f4f2e8")),
                                ("LINEBELOW", (0, 0), (-1, -1), .5, LINE), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                                ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+    cosine_line = (f"TF-IDF cosine similarity: {float(ev.cosine_similarity or 0):.3f}"
+                   if ev.job_description else
+                   "TF-IDF cosine similarity: n/a (no job description provided)")
     story += [Paragraph("Score breakdown", st["h2"]), table,
-              Paragraph(f"TF-IDF cosine similarity: {float(ev.cosine_similarity or 0):.3f}", st["small"])]
+              Paragraph(cosine_line, st["small"])]
 
     # --- explanation
     if ev.explanation:

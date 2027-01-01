@@ -57,6 +57,15 @@ def test_empty_job_description_does_not_crash():
     result = _score(jd="")
     assert 0 <= result["overall"] <= 100
     assert any("keyword" in line.lower() for line in result["explanation"])
+    assert any("resume-only" in line.lower() for line in result["explanation"])
+
+
+def test_resume_only_score_reflects_resume_strength():
+    strong = _score(RESUME_TEXT, jd="")
+    empty = _score("Just a short note with no skills or structure.", jd="")
+    assert strong["overall"] > empty["overall"] + 20
+    assert strong["matched_keywords"]
+    assert strong["cosine"] == 0.0
 
 
 def test_explanation_never_claims_to_be_an_official_ats():

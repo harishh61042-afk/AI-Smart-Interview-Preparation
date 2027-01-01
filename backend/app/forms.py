@@ -62,11 +62,22 @@ class ResumeTextCorrectionForm(FlaskForm):
 
 
 class AnalyzeForm(FlaskForm):
-    job_title = StringField("Target job title", validators=[DataRequired(), Length(min=2, max=150)])
+    job_title = StringField("Target job title (optional)", validators=[Optional(), Length(max=150)])
     company = StringField("Target company (optional)", validators=[Optional(), Length(max=150)])
-    job_description = TextAreaField("Job description", validators=[DataRequired(), Length(min=40, max=15000,
-                                    message="Please paste the full job description (at least 40 characters).")])
+    job_description = TextAreaField("Job description (optional)", validators=[Optional(), Length(max=15000)])
     submit = SubmitField("Run ATS & skill-gap analysis")
+
+    def validate_job_title(self, field):
+        value = (field.data or "").strip()
+        if value and len(value) < 2:
+            raise ValidationError("Enter at least 2 characters for the target job title, or leave it blank.")
+
+    def validate_job_description(self, field):
+        value = (field.data or "").strip()
+        if value and len(value) < 40:
+            raise ValidationError(
+                "Please paste the full job description (at least 40 characters), or leave it blank for a resume-only analysis."
+            )
 
 
 class InterviewConfigForm(FlaskForm):
@@ -108,6 +119,11 @@ class PreparationPlanForm(FlaskForm):
 
 class ResumeDraftForm(FlaskForm):
     title = StringField("Draft name", validators=[DataRequired(), Length(min=2, max=150)])
+    full_name = StringField("Full name", validators=[DataRequired(), Length(min=2, max=150)])
+    email = StringField("Email", validators=[Optional(), Email(), Length(max=190)])
+    phone = StringField("Phone", validators=[Optional(), Length(max=60)])
+    location = StringField("Location", validators=[Optional(), Length(max=150)])
+    target_role = StringField("Target role", validators=[Optional(), Length(max=150)])
     summary = TextAreaField("Professional summary", validators=[Optional(), Length(max=2500)])
     skills = TextAreaField("Technical skills", validators=[Optional(), Length(max=3500)])
     education = TextAreaField("Education", validators=[Optional(), Length(max=5000)])

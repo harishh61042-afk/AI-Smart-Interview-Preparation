@@ -5,7 +5,7 @@
 {% if not analysis %}
 <div class="page-head"><div><div class="eyebrow">Step 5 · Skill gaps</div><h1>Skill-gap analysis</h1>
   <p>Compare the skills on your resume with the skills a job asks for.</p></div></div>
-<div class="card-glass">{{ empty('🎯', 'No skill-gap analysis yet', 'A skill-gap analysis is created automatically when you evaluate a resume against a job description.', url_for('resume.upload'), 'Upload a resume') }}</div>
+<div class="card-glass">{{ empty('🎯', 'No skill-gap analysis yet', 'A skill-gap analysis is created automatically when you run ATS analysis on a resume (with or without a target job).', url_for('resume.upload'), 'Upload a resume') }}</div>
 {% else %}
 <div class="page-head">
   <div><div class="eyebrow">Step 5 · Skill gaps</div><h1>{{ analysis.job_title }}</h1>
@@ -24,7 +24,7 @@
   <div class="col-md-6 col-lg-4"><div class="card-dark text-center">
     <div class="card-title-row"><h2 class="h6 mb-0">Skill coverage</h2></div>
     {{ ring(analysis.coverage_pct, '% covered', 170) }}
-    <p class="muted small mt-3 mb-0">Coverage = matched required skills ÷ distinct required skills × 100<br><b class="text-white">{{ analysis.matched_count }} ÷ {{ analysis.required_count }}</b> · skill gap <b class="text-white">{{ '%.1f' % analysis.gap_pct }}%</b></p>
+    <p class="muted small mt-3 mb-0">Coverage = matched {% if analysis.evaluation.job_description %}required{% else %}benchmark{% endif %} skills ÷ distinct {% if analysis.evaluation.job_description %}required{% else %}benchmark{% endif %} skills × 100<br><b class="text-white">{{ analysis.matched_count }} ÷ {{ analysis.required_count }}</b> · skill gap <b class="text-white">{{ '%.1f' % analysis.gap_pct }}%</b></p>
   </div></div>
   <div class="col-md-6 col-lg-4"><div class="card-glass">
     <div class="card-title-row"><h2>Matched · missing · related</h2></div>

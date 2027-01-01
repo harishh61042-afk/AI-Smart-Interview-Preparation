@@ -102,17 +102,71 @@ def job_skill_priorities(jd_text):
     return result
 
 
+def _expand_owned_skills(resume_skills_grouped):
+    owned = set(flat_skills(resume_skills_grouped))
+    for skill in list(owned):
+        owned.update(IMPLIES.get(skill, []))  # e.g. MySQL implies SQL
+    return owned
+
+
+def infer_best_role(skills_input):
+    """Infer the closest role from ROLE_SKILLS based on a skill dict or flat collection.
+
+    Returns (title_cased_role, [benchmark_skills]) when at least one skill overlaps,
+    otherwise (None, []).
+    """
+    if isinstance(skills_input, dict):
+        owned = _expand_owned_skills(skills_input)
+    else:
+        owned = set(skills_input or [])
+        for skill in list(owned):
+            owned.update(IMPLIES.get(skill, []))
+    if not owned:
+        return None, []
+    best_key, best_score = None, (0, 0.0)
+    for role_key in sorted(ROLE_SKILLS):
+        req = ROLE_SKILLS[role_key]
+        hits = sum(1 for s in req if s in owned)
+        if not hits:
+            continue
+        score = (hits, hits / len(req))
+        if score > best_score:
+            best_key, best_score = role_key, score
+    if not best_key:
+        return None, []
+    return best_key.title(), list(ROLE_SKILLS[best_key])
+
+
 def analyze_skill_gap(resume_skills_grouped, jd_text, job_title=""):
-    """Compare resume skills with job-description skills.
+    """Compare resume skills with job-description skills (or inferred/role benchmark when JD is blank).
 
     Skill Coverage = matched required skills / distinct required skills x 100
     Skill Gap      = 100 - coverage
     "Related" skills (same family, e.g. MySQL vs PostgreSQL) are NOT counted as matched.
     """
-    owned = set(flat_skills(resume_skills_grouped))
-    for skill in list(owned):
-        owned.update(IMPLIES.get(skill, []))  # e.g. MySQL implies SQL
-    required = job_skill_priorities(jd_text)
+    owned = _expand_owned_skills(resume_skills_grouped)
+    jd_clean = (jd_text or "").strip()
+    from_jd = bool(jd_clean)
+
+    if from_jd:
+        required = job_skill_priorities(jd_clean)
+        role_label = (job_title or "").strip()
+    else:
+        benchmark = skills_for_role(job_title)
+        if benchmark:
+            role_label = (job_title or "").strip()
+        else:
+            inferred_role, inferred_skills = infer_best_role(owned)
+            benchmark = inferred_skills
+            role_label = (job_title or "").strip() or inferred_role or ""
+        required = {
+            skill: {
+                "mentions": 1,
+                "priority": "High" if idx < 3 else ("Medium" if idx < 5 else "Low"),
+                "score": max(1, len(benchmark) - idx),
+            }
+            for idx, skill in enumerate(benchmark)
+        }
 
     items, matched, missing, related = [], [], [], []
     for skill, info in sorted(required.items(), key=lambda kv: (-kv[1]["score"], kv[0])):
@@ -120,14 +174,20 @@ def analyze_skill_gap(resume_skills_grouped, jd_text, job_title=""):
         base = {"skill": skill, "category": cat, "mentions": info["mentions"]}
         if skill in owned:
             matched.append(skill)
+            reason = ("Found in your resume and requested in the job description." if from_jd
+                      else f"Found in your resume and expected for the {role_label or 'target'} role profile.")
             items.append({**base, "status": "matched", "priority": None,
-                          "reason": "Found in your resume and requested in the job description.",
+                          "reason": reason,
                           "learning_topic": None, "practice_idea": None, "related_to": None})
             continue
         rel = related_skills(skill, owned)
         info_row = SKILLS.get(skill, {})
-        reason = f"'{skill}' is mentioned {info['mentions']} time(s) in the job description" + (
-            f" for the {job_title} role." if job_title else ".")
+        if from_jd:
+            reason = f"'{skill}' is mentioned {info['mentions']} time(s) in the job description" + (
+                f" for the {role_label} role." if role_label else ".")
+        else:
+            reason = (f"'{skill}' is a typical skill for the {role_label} role "
+                      "(inferred from your resume / target role since no job description was provided).")
         if not rel:
             missing.append(skill)
             items.append({**base, "status": "missing", "priority": info["priority"], "reason": reason,
@@ -142,11 +202,17 @@ def analyze_skill_gap(resume_skills_grouped, jd_text, job_title=""):
 
     total = len(required)
     if total == 0:
+        msg = (
+            "No recognisable skills were found in this job description. Add a fuller "
+            "description that names technologies and tools (for example Python, SQL, React) "
+            "to get a skill-gap analysis."
+            if from_jd else
+            "No recognisable technical skills were detected in your resume yet, and no target role "
+            "matched a built-in skill profile. Add technical skills to your resume or enter a target "
+            "job title / description for a detailed skill-gap analysis."
+        )
         return {"items": [], "required_count": 0, "matched_count": 0, "coverage_pct": None, "gap_pct": None,
-                "message": "No recognisable skills were found in this job description. Add a fuller "
-                           "description that names technologies and tools (for example Python, SQL, React) "
-                           "to get a skill-gap analysis.",
-                "matched": [], "missing": [], "related": []}
+                "message": msg, "matched": [], "missing": [], "related": []}
     coverage = round(len(matched) / total * 100, 1)
     return {"items": items, "required_count": total, "matched_count": len(matched),
             "coverage_pct": coverage, "gap_pct": round(100 - coverage, 1), "message": None,

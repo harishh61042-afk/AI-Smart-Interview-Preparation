@@ -77,13 +77,14 @@
   <div class="col-lg-5">
     <div class="sticky-side">
       <div class="card-dark mb-3">
-        <h2 class="h5">Evaluate against a job</h2>
-        <p class="muted small">Paste the full job description. We reuse your previous target job so you don’t have to retype it.</p>
+        <h2 class="h5">Run ATS &amp; skill-gap analysis</h2>
+        <p class="muted small">Leave target job title and job description blank to analyse your current resume directly, or add them for a tailored job match.</p>
         <form method="post" action="{{ url_for('resume.evaluate', resume_id=resume.id) }}" data-loading="Calculating your ATS score and skill gaps…" novalidate>
           {{ form.hidden_tag() }}
-          <div class="mb-3"><label class="form-label" for="{{ form.job_title.id }}">Target job title</label>{{ form.job_title(class='form-control' ~ (' is-invalid' if form.job_title.errors else '')) }}{% for e in form.job_title.errors %}<div class="invalid-feedback d-block text-warning">{{ e }}</div>{% endfor %}</div>
-          <div class="mb-3"><label class="form-label" for="{{ form.company.id }}">Target company (optional)</label>{{ form.company(class='form-control') }}</div>
-          <div class="mb-3"><label class="form-label" for="{{ form.job_description.id }}">Job description</label>{{ form.job_description(class='form-control' ~ (' is-invalid' if form.job_description.errors else ''), rows=9) }}{% for e in form.job_description.errors %}<div class="invalid-feedback d-block text-warning">{{ e }}</div>{% endfor %}</div>
+          {% if form.csrf_token is defined %}{% for e in form.csrf_token.errors %}<div class="alert alert-warning py-2 small">{{ e }} Please refresh the page and try again.</div>{% endfor %}{% endif %}
+          <div class="mb-3"><label class="form-label" for="{{ form.job_title.id }}">Target job title (optional)</label>{{ form.job_title(class='form-control' ~ (' is-invalid' if form.job_title.errors else ''), placeholder='Auto-detected from your resume if blank') }}{% for e in form.job_title.errors %}<div class="invalid-feedback d-block text-warning">{{ e }}</div>{% endfor %}</div>
+          <div class="mb-3"><label class="form-label" for="{{ form.company.id }}">Target company (optional)</label>{{ form.company(class='form-control' ~ (' is-invalid' if form.company.errors else '')) }}{% for e in form.company.errors %}<div class="invalid-feedback d-block text-warning">{{ e }}</div>{% endfor %}</div>
+          <div class="mb-3"><label class="form-label" for="{{ form.job_description.id }}">Job description (optional)</label>{{ form.job_description(class='form-control' ~ (' is-invalid' if form.job_description.errors else ''), rows=9, placeholder='Optional: paste a job description for tailored keyword & skill matching') }}{% for e in form.job_description.errors %}<div class="invalid-feedback d-block text-warning">{{ e }}</div>{% endfor %}</div>
           <button class="btn btn-yellow w-100 btn-lg" type="submit">Run ATS &amp; skill-gap analysis</button>
         </form>
       </div>

@@ -52,6 +52,7 @@
   document.addEventListener("submit", function (e) {
     var form = e.target;
     if (!(form instanceof HTMLFormElement)) { return; }
+    if (e.submitter && e.submitter.hasAttribute("data-no-lock")) { return; }
     if (submittedForms.has(form)) { e.preventDefault(); return; }
     if (form.dataset.confirmed === "1") { startSubmit(form); return; }
     var text = form.getAttribute("data-confirm");

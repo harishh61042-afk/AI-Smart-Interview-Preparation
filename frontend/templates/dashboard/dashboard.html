@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ring, bar, empty, chip %}
+{% from "_macros.html" import ring, bar, empty, chip, csrf %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
+<div class="dashboard-page">
 <div class="page-head">
   <div><div class="eyebrow">Dashboard</div><h1>Welcome in, {{ current_user.first_name }}</h1>
   <p>{% if next_step %}Your next step: <b>{{ next_step[0] }}</b>.{% else %}You have completed every step of the workflow. Keep practising and compare your progress.{% endif %}</p></div>
@@ -15,7 +16,7 @@
 </div>
 {% endif %}
 
-<div class="row g-3">
+<div class="row g-3 dashboard-overview-grid">
   <div class="col-lg-4">
     <div class="card-glass">
       <div class="d-flex align-items-center gap-3 mb-3">
@@ -37,7 +38,7 @@
 
   <div class="col-md-6 col-lg-4">
     <div class="card-dark">
-      <div class="card-title-row"><h2 class="h6 mb-0">Latest ATS estimate</h2>{% if latest_eval %}<span class="chip dark" style="background:#3a3b42;margin:0">{{ label }}</span>{% endif %}</div>
+      <div class="card-title-row"><h2 class="h6 mb-0">Latest ATS estimate</h2>{% if latest_eval %}<span class="chip dark" style="background:#303943;margin:0">{{ label }}</span>{% endif %}</div>
       {% if latest_eval %}
         <div class="d-flex align-items-center gap-3">
           {{ ring(latest_eval.overall_score, '/ 100', 130) }}
@@ -116,5 +117,19 @@
       <div class="bar"><span style="width:0" data-value="{{ (stats.recs_done / stats.recs_total * 100) }}"></span></div>
     {% else %}<p class="muted mb-0">Your personalised roadmap is created from your resume analysis and interview results.</p>{% endif %}
   </div></div>
+</div>
+<section class="workspace-reset mt-4" aria-labelledby="reset-title">
+  <div class="workspace-reset-copy">
+    <span class="eyebrow">Workspace controls</span>
+    <h2 id="reset-title">Start fresh</h2>
+    <p>Remove your uploaded resumes and all preparation history, including ATS results, skill analyses, interviews, saved jobs, career plans, and resume drafts. Your account and profile stay in place.</p>
+  </div>
+  <form method="post" action="{{ url_for('dashboard.reset_workspace') }}"
+        data-confirm="Permanently delete every resume and all preparation history for this account? Your profile remains. This cannot be undone."
+        data-loading="Clearing your workspace…">
+    {{ csrf() }}
+    <button class="btn btn-danger-soft btn-lg" type="submit">Delete all</button>
+  </form>
+</section>
 </div>
 {% endblock %}

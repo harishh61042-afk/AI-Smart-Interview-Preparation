@@ -41,9 +41,15 @@ def generate_suggestions(resume_text, analysis, ats, jd_text=""):
     # 2. missing keywords (only real skills should be added)
     missing = ats["missing_keywords"][:10]
     if missing:
-        _add(out, "keywords", "Missing keywords from the job description",
-             "These terms appear in the job description but not in your resume: " + ", ".join(missing) + ". "
-             "Add a keyword ONLY if you genuinely have that skill or experience - otherwise treat it as something to learn.")
+        if jd_text:
+            _add(out, "keywords", "Missing keywords from the job description",
+                 "These terms appear in the job description but not in your resume: " + ", ".join(missing) + ". "
+                 "Add a keyword ONLY if you genuinely have that skill or experience - otherwise treat it as something to learn.")
+        else:
+            _add(out, "keywords", "Recommended keywords for your role profile",
+                 "These skills are commonly expected for your inferred or target role profile but were not found in your resume: "
+                 + ", ".join(missing) + ". "
+                 "Add a keyword ONLY if you genuinely have that skill or experience - otherwise treat it as something to learn.")
 
     # 3. weak bullets -> improved bullets
     bullets = extract_bullets(resume_text)

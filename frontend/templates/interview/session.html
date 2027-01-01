@@ -21,8 +21,8 @@
         <div class="q-meta">
           <span class="q-num">Question {{ q.position }}</span>
           {% if q.topic %}<span class="chip" style="background:var(--yellow);border-color:transparent">{{ q.topic }}</span>{% endif %}
-          <span class="chip dark" style="background:#3a3b42">{{ q.difficulty|title }}</span>
-          <span class="chip dark" style="background:#3a3b42">{{ 'Written answer' if q.is_written else 'Multiple choice' }}</span>
+          <span class="chip dark" style="background:#303943">{{ q.difficulty|title }}</span>
+          <span class="chip dark" style="background:#303943">{{ 'Written answer' if q.is_written else 'Multiple choice' }}</span>
         </div>
         <h2 class="q-text" id="qtext">{{ q.text|code }}</h2>
         {% if q.is_written %}<div class="mt-3"><button type="button" class="btn btn-outline-light btn-sm" data-read-question>Read question aloud</button><span class="small ms-2" role="status" aria-live="polite" data-read-status></span></div>{% endif %}
